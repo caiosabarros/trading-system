@@ -219,4 +219,44 @@ print &stack_[0] # exact value
 print elem_index # shows me why it violated the logic
 ```
 
+---
 
+## Sockets
+
+The loopback interface (lo) is not the server. It is a virtual network interface provided by the operating system that allows applications on the same machine to communicate.
+
+The server uses a listening socket to accept connections on port 12345, accessible through 127.0.0.1.
+
+Each client has its own IP address and port. In this example, they share the IP address 127.0.0.1, but the OS assigns them different temporary ports (called ephemeral ports).
+
+A socket is a communication endpoint managed by the operating system.
+
+Your TCPSocket struct is a C++ wrapper around that endpoint.
+
+Concept	Meaning
+TCP connection	Communication channel between two endpoints
+Socket	One endpoint of that communication
+TCPSocket	Your C++ abstraction for managing a socket
+
+It asks the kernel, through epoll_wait(), whether any registered sockets have events available.
+
+In your implementation, it:
+- Detects new connection requests.
+- Calls accept() to create server-side sockets for new clients.
+- Registers those sockets with epoll.
+- Updates the vectors of tracked sockets when readiness or error events occur.
+It does not read the actual application messages.
+
+Function	Plain English
+server.listen()	Start accepting connections at this address and port.
+client.connect()	Establish a connection with the server.
+server.poll()	Discover new connections and socket events.
+client.send()	Prepare bytes for transmission.
+client.sendAndRecv()	Exchange bytes through the client's socket.
+server.sendAndRecv()	Exchange bytes through the server's tracked client sockets.
+
+The server manages connections; the sockets are the endpoints through which communication actually happens.
+
+Because epoll shifts the responsibility of tracking socket readiness from your application to the operating system's kernel, 
+Epoll does not enable the server to accept multiple client connections. It enables the server to efficiently monitor the server-side sockets associated with those connections.
+There's a server socket and client sockets. These connect to each other through the loopback network using the TCP communication protocol. Epoll brings low-latency benefits because it makes the OS do the polling job, not the application.

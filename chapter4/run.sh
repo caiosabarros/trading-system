@@ -29,7 +29,7 @@ fi
 
 $CMAKE --build $BUILD_DIR --target all -j 4
 
-if [ "$runit" -eq 1 && "$specific" -eq 0]; then
+if [[ "$runit" -eq 1 && "$specific" -eq 0 ]]; then
 	for f in $(ls cmake-build*/*_example); do
 		echo "Running "$f"...";
 		./$f
