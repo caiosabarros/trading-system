@@ -65,17 +65,61 @@ The fourth component on our list was a framework to facilitate efficient logging
 
 Finally, we had an in-depth discussion about designing our network stack – how to create network sockets, how to use them to create TCP servers and clients, and how to use them to publish and consume multicast traffic. We have not used this last component yet, but we will use this component in subsequent chapters to facilitate communication between our electronic trading exchange and different market participants.
 
-A memory pool can provide contiguous virtual memory, but that does not necessarily mean contiguous physical memory.
+A memory pool can provide contiguous virtual memory, but that does not necessarily mean contiguous physical memory. A memory pool is implemented through dynamically allocating a vector:
+```c++
+        struct ObjectBlock {
+                T object_;
+                bool is_free_ = true; // flag to signal whether index is free for storing some Object
+        };
+
+        std::vector<ObjectBlock> store_; // custom mempool - dynamic allocate once and static allocate afterwards
+```
 
 Thread affinity allows you to restrict a thread to a particular logical CPU or set of logical CPUs, reducing unwanted CPU migrations.
 
-By using two threads, you move expensive operations away from the latency-sensitive thread.
+By using two threads, you move expensive operations away from the latency-sensitive, main thread. 
+Pinning prevents the OS scheduler from migrating the thread across different cores, avoiding context-switching overhead and keeping the CPU's L1/L2 caches hot.
+Each CPU core has its own physical L1/L2 cache. Forbidding the OS from moving your thread to another core means your thread never wakes up on a different core with an empty ("cold") cache.
+Without a std::thread (C++ wrapper dependency), I could achieve the exact same thing using `pthread_create()` and `pthread_join()`, direct C POSIX functions.
+The std::thread receives a lambda fn and executes the custom fn within it (after conditionally setting the affinity of a thread to it).
 
-Multithreading: separates trading operations from expensive logging operations.
+Multithreading: separates trading operations from expensive logging operations. This is different than JS, for example, a single-threaded language. In JS, await/async allows the single thread to switch between tasks while some other tasks are on the stack waiting. This is concurrency, but not true parallelism like in C++.
 
 Lock-free SPSC queue: allows the threads to communicate without mutex contention.
 
 Thread affinity: can pin the threads to separate CPU cores, reducing CPU migrations and competition for execution resources.
 
+#### Feature Explanation
+Prompt:
+```
+Do not modify any code in this directory. Teach me the [FEATURE NAME, e.g., lock-free queue / logger / socket] feature in this
+folder for our low-latency trading system. Keep all explanations concise and strictly grounded in the actual lines of code:
+
+1. Low-Latency Purpose: Why does this feature make my trading system quicker? Clearly separate what is explicitly done in the
+C++ code vs. what is an OS or hardware consequence.
+2. The Core Code: Show the exact lines/data structures (grep-style) in the header and example files that make this feature
+happen.
+3. The Simple Synthesis ("Hence, a [feature] is simply..."):
+- Summarize what the feature actually is in one plain-English sentence based on its underlying data structure/mechanism.
+- Break down its 3 core building blocks in the code.
+- Walk through the exact execution timeline of the example file (who runs when, who waits for whom, and what happens if
+waits/sleeps are removed).
+
+Use this exact style and level of concreteness (from our Thread / Memory Pool breakdown):
+- Purpose example: "A thread allows me to be quicker by running slow tasks asynchronously off the critical path and pinning
+execution to a specific CPU core via `pthread_setaffinity_np` (in code), which prevents OS thread migration and keeps CPU
+L1/L2 caches hot (hardware consequence)."
+- Core code example:
+`$ grep -n -E "pthread_setaffinity_np|new std::thread|std::forward" thread_utils.h`
+(or `$ cat mem_pool.h | grep store_\;` -> `std::vector<ObjectBlock> store_;`)
+- Synthesis example: "Hence, a memory pool is simply a pre-allocated fixed-size `std::vector<ObjectBlock>` on the heap where
+objects are constructed in-place via placement `new`, tracked by a wrapping `next_free_index_`, and toggled with an `is_free_`
+boolean struct member. Similarly, a thread in this code is simply a `std::thread` allocated on the heap that wraps any
+function and its arguments (`std::forward`), locks itself onto a `core_id` (`setThreadCore`), and starts executing
+asynchronously while `main` sleeps for `1s` (to keep stack references alive) before later waiting for completion at
+`->join()`."
+```
+
 TODO:
 - [ ] Understand the tcp_server files
+
