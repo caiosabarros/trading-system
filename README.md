@@ -60,6 +60,38 @@ The first component was used to create new threads of execution and run the func
 The second component we built was meant to avoid dynamic memory allocation on the critical code path. We reiterated the inefficiencies associated with dynamic memory allocation and designed a memory pool to be used to pre-allocate memory from the heap when constructed. Then, we added utility to the component to allow the allocation and deallocation of objects at runtime without relying on dynamic memory allocation.
 
 Next, we built a lock-free, First In First Out (FIFO)-style queue to communicate between threads in an SPSC setup. The important requirement here was that a single reader and a single writer are able to access the shared data in the queue without using any locks or mutexes. The absence of locks and mutexes means the absence of context switches, which, as discussed, are a major source of inefficiencies and latencies in multi-threaded applications.
+Your computer has 1 physical CPU chip, which contains multiple CPU cores (what threads.cpp:5 counts).
+Because store_ is contiguous (side-by-side in memory), as soon as your CPU core reads store_[0] and store_[1], 
+the CPU hardware notices the sequential pattern and automatically copies store_[2], store_[3], store_[4] from slow RAM into the 
+core's fast L1/L2 cache before your code even asks for store_[2]. That automatic hardware look-ahead is __prefetching__.
+
+  • Just like mem_pool.h, LFQueue is simply a std::vector allocated once at startup, managed by integer indices and helper methods.
+  • The two key differences from MemPool are:
+      1. It exists to pass data between two separate threads (1 Producer, 1 Consumer), so it uses two separate indices
+      (next_write_index_ and next_read_index_) instead of one.
+      2. Those trackers (next_write_index_, next_read_index_, num_elements_) are std::atomic<size_t> (lf_queue.h:62-65) so the two
+      threads can safely coordinate without a mutex.
+  ──────
+  2. Is a mutex just to avoid data loss? Could time-based waits (sleep_for) act like a mutex?
+  No—a mutex prevents simultaneous memory corruption (data races), and time delays cannot replace it:
+
+  • Even if you add sleep_for(1s) in both threads, the Linux OS can pause one thread for a fraction of a second (OS jitter),
+  causing both threads to wake up and touch the exact same memory address at the exact same nanosecond.
+  • More importantly, waiting fixed seconds destroys low-latency trading. The sleep_for calls in lf_queue_example.cpp:14-51 are
+  only there so you can read the terminal output slowly—in real components (like logging.h), the producer never sleeps.
+  ──────
+  3. Is the purpose of indexing to avoid allocating and deleting memory for every element?
+  Yes, 100%. Instead of calling new when pushing and delete when popping, LFQueue allocates store_ once (lf_queue.h:15) and reuses
+  those exact same memory slots forever simply by moving integer indices around in a circle (% store_.size() on lf_queue.h:28-37).
+
+**Atomicity**: The reason behind it is that the operation ++ does three things:
+```c++
+	// d = 4 && d++ do:
+	d = d + 3; // (read d's value, sum it to 3 and overwrite d's value with 7)
+```
+Hence, imagine two different threads do the same thing concurrently. If they execute at the same exact point in time, 
+d might become 7 instead of 10! The reason why is that if they are not atomic, both of them will read a value of d = 4, then update that to 7.
+Whereas, atomicity ensures that whenever a thread reads a value, it will update it to 7 without any other thread interrupting it!
 
 The fourth component on our list was a framework to facilitate efficient logging for latency-sensitive applications. Logging is a very important if not mandatory component of all applications, including low latency applications. However, due to issues such as disk I/O, slow string formatting, and so on, traditional logging mechanisms such as writing to a log file on disk is impractical for use with low latency applications. To build this component, we used the multi-threading mechanism we built, as well as the lock-free FIFO queue.
 
@@ -81,11 +113,17 @@ By using two threads, you move expensive operations away from the latency-sensit
 Pinning prevents the OS scheduler from migrating the thread across different cores, avoiding context-switching overhead and keeping the CPU's L1/L2 caches hot.
 Each CPU core has its own physical L1/L2 cache. Forbidding the OS from moving your thread to another core means your thread never wakes up on a different core with an empty ("cold") cache.
 Without a std::thread (C++ wrapper dependency), I could achieve the exact same thing using `pthread_create()` and `pthread_join()`, direct C POSIX functions.
-The std::thread receives a lambda fn and executes the custom fn within it (after conditionally setting the affinity of a thread to it).
+The std::thread receives a lambda fn and spawns a new thread with a custom fn that will be executed on it - concurrently - after conditionally setting the affinity of a thread).
 
 Multithreading: separates trading operations from expensive logging operations. This is different than JS, for example, a single-threaded language. In JS, await/async allows the single thread to switch between tasks while some other tasks are on the stack waiting. This is concurrency, but not true parallelism like in C++.
 
-Lock-free SPSC queue: allows the threads to communicate without mutex contention.
+Lock-free SPSC queue: allows the threads to communicate without mutex contention. Mutex contention is required though whenever multiple producers or multiple consumers
+are needed. With the current design, multiple producers would write data to the same index, which should not be allowed. However,
+lfq works great when there is ONE producer and ONE consumer because of its index- and time-based vector management.
+
+Lock-free queue is basically a pattern suited for SPSC where a vector is created to be the queue between the PRODUCER and the CONSUMER (a sharing data vector, basically) 
+with management happening through an atomic counter (tracking the size of the vector) and vector indexing (tracking which indexes read and writes are)
+Lock-free characteristic comes from avoiding mutexes, which pauses and wakes different threads, which comes at a high latency cost.
 
 Thread affinity: can pin the threads to separate CPU cores, reducing CPU migrations and competition for execution resources.
 

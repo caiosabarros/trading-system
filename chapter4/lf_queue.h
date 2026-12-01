@@ -9,6 +9,14 @@
 namespace Common {
 	template<typename T>
 
+	/*
+		LFQueue follows a index-based, vector-managed design. Notice also that the example is based on time management (producer needs to start first, then consumer comes in - and both have specific sleep times to avoid problems)
+		However, this works for ONE producer and ONE consumer. With multiple producers and consumers,
+		mutexes are a must because they are not dependent on time and avoid multiple producers writing to the same index.
+		Also, a mutex prevents simultaneous memory corruption (data races), and time delays cannot replace it because of OS jitter.
+		Even if you add sleep_for(1s) in both threads, the Linux OS can pause one thread for a fraction of a second (OS jitter),
+  causing both threads to wake up and touch the exact same memory address at the exact same nanosecond.
+	*/
 	class LFQueue final {
 	public:
 		LFQueue(std::size_t num_elems) :
@@ -62,6 +70,10 @@ namespace Common {
 		std::atomic<size_t> next_write_index_ = {0};
 		std::atomic<size_t> next_read_index_ = {0};
 
+		// std::atomic<size_t> num_elements_ (lf_queue.h:65) forces the 3 steps (read -> modify -> write) into one
+  		// indivisible ("atomic") transaction at the hardware level so ++ and -- can never corrupt each other. 
+		// Were it not for its atomicity, it two different threads try updating it (both with ++) at the same time,
+		// then, instead of num_elements_ increasing by 2, it could increase only by 1 because both threads performed it concurrently.
 		std::atomic<size_t> num_elements_ = {0};
 	};
 }
