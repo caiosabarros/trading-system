@@ -260,3 +260,420 @@ The server manages connections; the sockets are the endpoints through which comm
 Because epoll shifts the responsibility of tracking socket readiness from your application to the operating system's kernel, 
 Epoll does not enable the server to accept multiple client connections. It enables the server to efficiently monitor the server-side sockets associated with those connections.
 There's a server socket and client sockets. These connect to each other through the loopback network using the TCP communication protocol. Epoll brings low-latency benefits because it makes the OS do the polling job, not the application.
+
+---
+
+### Sockets
+
+The sockets feature is so relevant on its own that I want to detail an entire section to it.
+
+#### Flow
+
+Starting with the flow, let's see how the whole thing works:
+
+```shell
+TCPServer server(logger_); # socket_example.cpp
+
+tcp_server.h:8:    explicit TCPServer(Logger &logger)
+tcp_server.h-9-        : listener_socket_(logger), logger_(logger) {
+tcp_server.h-10-    }
+
+tcp_server.h:30:    TCPSocket listener_socket_;
+
+server.recv_callback_ = tcpServerRecvCallback;
+
+# attributes below
+
+tcp_socket.h:55:    std::function<void(TCPSocket *s, Nanos rx_time)> recv_callback_ = nullptr;
+
+server.recv_finished_callback_ = tcpServerRecvFinishedCallback
+
+tcp_server.h:40:    std::function<void()> recv_finished_callback_ = nullptr;
+
+# function calls
+server.listen(iface, port);
+
+tcp_server.cpp:11:  auto TCPServer::listen(const std::string &iface, int port) -> void {
+tcp_server.cpp-12-    // epoll is a kernel mechanism that monitors sockets
+tcp_server.cpp-13-    // epoll_create is a system call for the kernel to create the data structure instance representing epoll
+tcp_server.cpp-14-    // epoll_fd_ is the app's reference to that instance
+tcp_server.cpp-15-    epoll_fd_ = epoll_create(1);
+tcp_server.cpp-16-    ASSERT(epoll_fd_ >= 0, "epoll_create() failed error:" + std::string(std::strerror(errno)));
+tcp_server.cpp-17-
+tcp_server.cpp-18-    // listening is true here
+tcp_server.cpp-19-    ASSERT(listener_socket_.connect("", iface, port, true) >= 0,
+tcp_server.cpp-20-           "Listener socket failed to connect. iface:" + iface + " port:" + std::to_string(port) + " error:" +
+tcp_server.cpp-21-           std::string(std::strerror(errno)));
+
+tcp_socket.cpp:5:  auto TCPSocket::connect(const std::string &ip, const std::string &iface, int port, bool is_listening) -> int {
+tcp_socket.cpp-6-    // Note that needs_so_timestamp=true for FIFOSequencer.
+tcp_socket.cpp-7-    const SocketCfg socket_cfg{ip, iface, port, false, is_listening, true};
+tcp_socket.cpp-8-    socket_fd_ = createSocket(logger_, socket_cfg);
+tcp_socket.cpp-9-
+tcp_socket.cpp-10-    socket_attrib_.sin_addr.s_addr = INADDR_ANY;
+tcp_socket.cpp-11-    socket_attrib_.sin_port = htons(port);
+tcp_socket.cpp-12-    socket_attrib_.sin_family = AF_INET;
+tcp_socket.cpp-13-
+tcp_socket.cpp-14-    return socket_fd_;
+tcp_socket.cpp-15-  }
+
+socket_utils.h:94:  [[nodiscard]] inline auto createSocket(Logger &logger, const SocketCfg& socket_cfg) -> int {
+socket_utils.h-95-    std::string time_str;
+socket_utils.h-96-
+socket_utils.h-97-    const auto ip = socket_cfg.ip_.empty() ? getIfaceIP(socket_cfg.iface_) : socket_cfg.ip_;
+socket_utils.h-98-    logger.log("%:% %() % cfg:%\n", __FILE__, __LINE__, __FUNCTION__,
+socket_utils.h-99-               Common::getCurrentTimeStr(&time_str), socket_cfg.toString());
+socket_utils.h-100-
+socket_utils.h-101-    const int input_flags = (socket_cfg.is_listening_ ? AI_PASSIVE : 0) | (AI_NUMERICHOST | AI_NUMERICSERV);
+socket_utils.h-102-    const addrinfo hints{input_flags, AF_INET, socket_cfg.is_udp_ ? SOCK_DGRAM : SOCK_STREAM,
+socket_utils.h-103-                         socket_cfg.is_udp_ ? IPPROTO_UDP : IPPROTO_TCP, 0, 0, nullptr, nullptr};
+socket_utils.h-104-
+socket_utils.h-105-    addrinfo *result = nullptr;
+socket_utils.h-106-    const auto rc = getaddrinfo(ip.c_str(), std::to_string(socket_cfg.port_).c_str(), &hints, &result);
+socket_utils.h-107-    ASSERT(!rc, "getaddrinfo() failed. error:" + std::string(gai_strerror(rc)) + "errno:" + strerror(errno));
+socket_utils.h-108-
+socket_utils.h-109-    int socket_fd = -1;
+socket_utils.h-110-    int one = 1;
+socket_utils.h-111-    for (addrinfo *rp = result; rp; rp = rp->ai_next) {
+socket_utils.h-112-                         // system call to create the socket/endpoint on the kernel
+socket_utils.h-113-      ASSERT((socket_fd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol)) != -1, "socket() failed. errno:" + std::string(strerror(errno)));
+socket_utils.h-114-
+socket_utils.h-115-      ASSERT(setNonBlocking(socket_fd), "setNonBlocking() failed. errno:" + std::string(strerror(errno)));
+socket_utils.h-116-
+socket_utils.h-117-      if (!socket_cfg.is_udp_) { // disable Nagle for TCP sockets.
+socket_utils.h-118-        ASSERT(disableNagle(socket_fd), "disableNagle() failed. errno:" + std::string(strerror(errno)));
+socket_utils.h-119-      }
+
+# creation of client sockets
+std::vector<TCPSocket *> clients(5); # socket_example.cpp
+
+  for (size_t i = 0; i < clients.size(); ++i) {
+    // it creates the logger thread and the data buffers for each
+    // because the logger is a reference (&logger) in the TCPSocket class,
+    // all the sockets will refer to the same logger thread (logger_ created here)
+    // Although all sockets main be alive simultenously, the main thread is the one that executed sequencial instructions on them all
+    clients[i] = new TCPSocket(logger_);
+    clients[i]->recv_callback_ = tcpClientRecvCallback;
+
+    clients[i]->connect(ip, iface, port, false);
+
+    /*
+        At this point, the low-level connect() has already established a connection between
+        the client socket and the listening socket (the TCP hadnshake has been handled by the kernel)
+        However, it's not guaranteed, as the sockets are non-blocking (?)
+        The poll fn:
+        - checks the sockets in the epoll,
+        - loops through them
+        - accepts their connection to the listening socket [the listening socket "delegates" its connection, as it needs to remain listening]
+        - creates a new socket in the kernel and wraps it in the TCPSocket class
+        - adds the new created socket onto the receive_sockets [server-side sockets]
+        - adds the created socket onto the epoll
+    */
+    server.poll();
+  }
+
+# function calls
+tcp_socket.h:15:    explicit TCPSocket(Logger &logger)
+tcp_socket.h-16-        : logger_(logger) {
+tcp_socket.h-17-      // allocate space at startup instead of doing it dynamically (more expensive)
+tcp_socket.h-18-      outbound_data_.resize(TCPBufferSize);
+tcp_socket.h-19-      inbound_data_.resize(TCPBufferSize);
+tcp_socket.h-20-    }
+
+tcp_socket.cpp:5:  auto TCPSocket::connect(const std::string &ip, const std::string &iface, int port, bool is_listening) -> int {
+tcp_socket.cpp-6-    // Note that needs_so_timestamp=true for FIFOSequencer.
+tcp_socket.cpp-7-    const SocketCfg socket_cfg{ip, iface, port, false, is_listening, true};
+tcp_socket.cpp-8-    socket_fd_ = createSocket(logger_, socket_cfg);
+tcp_socket.cpp-9-
+tcp_socket.cpp-10-    socket_attrib_.sin_addr.s_addr = INADDR_ANY;
+tcp_socket.cpp-11-    socket_attrib_.sin_port = htons(port);
+tcp_socket.cpp-12-    socket_attrib_.sin_family = AF_INET;
+tcp_socket.cpp-13-
+tcp_socket.cpp-14-    return socket_fd_;
+tcp_socket.cpp-15-  }
+
+socket_utils.h:94:  [[nodiscard]] inline auto createSocket(Logger &logger, const SocketCfg& socket_cfg) -> int {
+socket_utils.h-95-    std::string time_str;
+socket_utils.h-96-
+socket_utils.h-97-    const auto ip = socket_cfg.ip_.empty() ? getIfaceIP(socket_cfg.iface_) : socket_cfg.ip_;
+socket_utils.h-98-    logger.log("%:% %() % cfg:%\n", __FILE__, __LINE__, __FUNCTION__,
+socket_utils.h-99-               Common::getCurrentTimeStr(&time_str), socket_cfg.toString());
+socket_utils.h-100-
+socket_utils.h-101-    const int input_flags = (socket_cfg.is_listening_ ? AI_PASSIVE : 0) | (AI_NUMERICHOST | AI_NUMERICSERV);
+socket_utils.h-102-    const addrinfo hints{input_flags, AF_INET, socket_cfg.is_udp_ ? SOCK_DGRAM : SOCK_STREAM,
+socket_utils.h-103-                         socket_cfg.is_udp_ ? IPPROTO_UDP : IPPROTO_TCP, 0, 0, nullptr, nullptr};
+socket_utils.h-104-
+socket_utils.h-105-    addrinfo *result = nullptr;
+socket_utils.h-106-    const auto rc = getaddrinfo(ip.c_str(), std::to_string(socket_cfg.port_).c_str(), &hints, &result);
+socket_utils.h-107-    ASSERT(!rc, "getaddrinfo() failed. error:" + std::string(gai_strerror(rc)) + "errno:" + strerror(errno));
+socket_utils.h-108-
+socket_utils.h-109-    int socket_fd = -1;
+socket_utils.h-110-    int one = 1;
+socket_utils.h-111-    for (addrinfo *rp = result; rp; rp = rp->ai_next) {
+socket_utils.h-112-                         // system call to create the socket/endpoint on the kernel
+socket_utils.h-113-      ASSERT((socket_fd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol)) != -1, "socket() failed. errno:" + std::string(strerror(errno)));
+socket_utils.h-114-
+socket_utils.h-115-      ASSERT(setNonBlocking(socket_fd), "setNonBlocking() failed. errno:" + std::string(strerror(errno)));
+socket_utils.h-116-
+socket_utils.h-117-      if (!socket_cfg.is_udp_) { // disable Nagle for TCP sockets.
+socket_utils.h-118-        ASSERT(disableNagle(socket_fd), "disableNagle() failed. errno:" + std::string(strerror(errno)));
+socket_utils.h-119-      }
+
+# server.poll()
+tcp_server.cpp:43:  auto TCPServer::poll() noexcept -> void {
+tcp_server.cpp-44-    const int max_events = 1 + send_sockets_.size() + receive_sockets_.size(); // 1 + 0 + 0 in first call from socket_example
+tcp_server.cpp-45-
+tcp_server.cpp-46-    /*
+tcp_server.cpp-47-      Kernel, tell me which of my registered sockets have events available right now.
+tcp_server.cpp-48-      That's the thing: there isn't any socket in the EPOLLIN queue at the moment, excep the listener_socket_
+tcp_server.cpp:49:        The client sockets - even if they exist - were not yet registered in the epoll()
+tcp_server.cpp-50-      This makes the for loop run once in the socket_example
+tcp_server.cpp-51-    */
+tcp_server.cpp-52-    const int n = epoll_wait(epoll_fd_, events_, max_events, 0);
+tcp_server.cpp-53-    bool have_new_connection = false;
+tcp_server.cpp-54-    for (int i = 0; i < n; ++i) {
+tcp_server.cpp-55-      const auto &event = events_[i];
+tcp_server.cpp-56-      auto socket = reinterpret_cast<TCPSocket *>(event.data.ptr);
+tcp_server.cpp-57-
+tcp_server.cpp-58-      // Check for new (EPOLLIN) connections
+tcp_server.cpp-59-      if (event.events & EPOLLIN) { // Check whether this event is in the EPOLLIN queue
+tcp_server.cpp-60-        if (socket == &listener_socket_) {
+tcp_server.cpp-61-          logger_.log("%:% %() % EPOLLIN listener_socket:%\n", __FILE__, __LINE__, __FUNCTION__,
+tcp_server.cpp-62-                      Common::getCurrentTimeStr(&time_str_), socket->socket_fd_);
+tcp_server.cpp-63-          have_new_connection = true;
+tcp_server.cpp-64-          continue;
+tcp_server.cpp-65-        }
+tcp_server.cpp-66-        logger_.log("%:% %() % EPOLLIN socket:%\n", __FILE__, __LINE__, __FUNCTION__,
+tcp_server.cpp-67-                    Common::getCurrentTimeStr(&time_str_), socket->socket_fd_);
+tcp_server.cpp-68-        if (std::find(receive_sockets_.begin(), receive_sockets_.end(), socket) == receive_sockets_.end())
+tcp_server.cpp-69-          receive_sockets_.push_back(socket);
+tcp_server.cpp-70-      }
+tcp_server.cpp-71-
+tcp_server.cpp-72-      if (event.events & EPOLLOUT) {
+tcp_server.cpp-73-        logger_.log("%:% %() % EPOLLOUT socket:%\n", __FILE__, __LINE__, __FUNCTION__,
+tcp_server.cpp-74-                    Common::getCurrentTimeStr(&time_str_), socket->socket_fd_)
+tcp_server.cpp-75-        if (std::find(send_sockets_.begin(), send_sockets_.end(), socket) == send_sockets_.end())
+tcp_server.cpp-76-          send_sockets_.push_back(socket);
+tcp_server.cpp-77-      }
+tcp_server.cpp-78-
+tcp_server.cpp-79-      if (event.events & (EPOLLERR | EPOLLHUP)) {
+tcp_server.cpp-80-        logger_.log("%:% %() % EPOLLERR socket:%\n", __FILE__, __LINE__, __FUNCTION__,
+tcp_server.cpp-81-                    Common::getCurrentTimeStr(&time_str_), socket->socket_fd_);
+tcp_server.cpp-82-        if (std::find(receive_sockets_.begin(), receive_sockets_.end(), socket) == receive_sockets_.end())
+tcp_server.cpp-83-          receive_sockets_.push_back(socket);
+tcp_server.cpp-84-      }
+tcp_server.cpp-85-    }
+tcp_server.cpp-86-
+tcp_server.cpp-87-      /*
+tcp_server.cpp-88-          When have_new_connection is true, the kernel has a connection
+tcp_server.cpp-89-          waiting in the listening socket's accept queue.
+tcp_server.cpp-90-
+tcp_server.cpp-91-          The TCP handshake has already been completed by the kernel.
+tcp_server.cpp-92-
+tcp_server.cpp-93-          accept() is a system call wrapper that retrieves the pending
+tcp_server.cpp-94-          connection and returns the file descriptor of a new connected
+tcp_server.cpp-95-          server-side socket.
+tcp_server.cpp-96-
+tcp_server.cpp-97-          In our example:
+tcp_server.cpp-98-              Socket 5: listening socket.
+tcp_server.cpp-99-              Socket 6: client-side connected socket.
+tcp_server.cpp-100-             Socket 7: server-side connected socket returned by accept().
+tcp_server.cpp-101-
+tcp_server.cpp-102-         Sockets 6 and 7 can now exchange data in both directions, while
+tcp_server.cpp-103-         socket 5 remains available to accept new connections.
+tcp_server.cpp-104-
+tcp_server.cpp-105-         The application then creates a TCPSocket object to manage
+tcp_server.cpp-106-         socket 7, registers it with epoll, and adds it to receive_sockets_.
+tcp_server.cpp-107-
+tcp_server.cpp-108-         The while loop continues accepting pending connections until
+tcp_server.cpp-109-         accept() returns -1, normally because the accept queue is empty
+tcp_server.cpp-110-         and the listening socket is non-blocking.
+tcp_server.cpp-111-     */
+tcp_server.cpp-112-
+tcp_server.cpp-113-    while (have_new_connection) {
+tcp_server.cpp-114-      logger_.log("%:% %() % have_new_connection\n", __FILE__, __LINE__, __FUNCTION__,
+tcp_server.cpp-115-                  Common::getCurrentTimeStr(&time_str_));
+tcp_server.cpp-116-      sockaddr_storage addr; // imported struct
+tcp_server.cpp-117-      socklen_t addr_len = sizeof(addr); // 128 bytes (size in memory is different than size of its contents)
+tcp_server.cpp-118-      int fd = accept(listener_socket_.socket_fd_, reinterpret_cast<sockaddr *>(&addr), &addr_len);
+tcp_server.cpp-119-      // this is a handle for the client socket and the new server-side socket connection
+tcp_server.cpp-120-      if (fd == -1)
+tcp_server.cpp-121-     /*
+tcp_server.cpp-122-             Non-blocking means that a system call returns immediately if it cannot perform its operation without waiting.
+tcp_server.cpp-123-             Since the listener socket will not wait if there is not client socket waiting in the accept queue, it will exit through here.
+tcp_server.cpp-124-             If it were blocking, it'd wait for a new client socket arrive at the accept queue.
+tcp_server.cpp-125-     */
+tcp_server.cpp-126-     break;
+tcp_server.cpp-127-
+tcp_server.cpp-128-      ASSERT(setNonBlocking(fd) && disableNagle(fd),
+tcp_server.cpp-129-             "Failed to set non-blocking or no-delay on socket:" + std::to_string(fd));
+tcp_server.cpp-130-
+tcp_server.cpp-131-      logger_.log("%:% %() % accepted socket:%\n", __FILE__, __LINE__, __FUNCTION__,
+tcp_server.cpp-132-                  Common::getCurrentTimeStr(&time_str_), fd);
+tcp_server.cpp-133-
+tcp_server.cpp-134-      // the fd of the accepted connection receives a new socket instance in the application - although it's ready in the kernal (fd)
+tcp_server.cpp-135-      auto socket = new TCPSocket(logger_);
+tcp_server.cpp-136-      socket->socket_fd_ = fd;
+tcp_server.cpp-137-      socket->recv_callback_ = recv_callback_;
+tcp_server.cpp-138-      // this new server-side socket is added onto the epoll
+tcp_server.cpp-139-      ASSERT(addToEpollList(socket), "Unable to add socket. error:" + std::string(std::strerror(errno)));
+tcp_server.cpp-140-
+tcp_server.cpp-141-      // redundant check to ensure the socket is part of the receive_sockets [other check is in the for loop]
+tcp_server.cpp-142-      if (std::find(receive_sockets_.begin(), receive_sockets_.end(), socket) == receive_sockets_.end())
+tcp_server.cpp-143-        receive_sockets_.push_back(socket);
+tcp_server.cpp-144-    }
+tcp_server.cpp-145-  }
+tcp_server.cpp-146-}
+
+# socket_example.cpp
+
+  for (auto itr = 0; itr < 5; ++itr) {
+    for (size_t i = 0; i < clients.size(); ++i) {
+      // create the message
+      const std::string client_msg = "CLIENT-[" + std::to_string(i) + "] : Sending " + std::to_string(itr * 100 + i);
+      logger_.log("Sending TCPClient-[%] %\n", i, client_msg);
+      // data is copied to the heap - specifically to the outbound vector initialized in TCPSocket constructor
+      clients[i]->send(client_msg.data(), client_msg.length());
+      // data leaves the userspace and goes to the kernel to be transferred between sockets.
+      clients[i]->sendAndRecv();
+
+      std::this_thread::sleep_for(500ms);
+      server.poll();
+      server.sendAndRecv();
+    }
+  }
+
+# client send and sendAndRecv
+
+tcp_socket.cpp:65:  auto TCPSocket::send(const void *data, size_t len) noexcept -> void {
+tcp_socket.cpp-66-    // memcpy copies the data coming to the heap and occupies a size of len
+tcp_socket.cpp-67-    memcpy(outbound_data_.data() + next_send_valid_index_, data, len);
+tcp_socket.cpp-68-    // it updates the mem counter
+tcp_socket.cpp-69-    next_send_valid_index_ += len;
+tcp_socket.cpp-70-  }
+tcp_socket.cpp-71-}
+
+# server.poll()
+tcp_server.cpp:43:  auto TCPServer::poll() noexcept -> void {
+tcp_server.cpp-44-    const int max_events = 1 + send_sockets_.size() + receive_sockets_.size(); // 1 + 0 + 0 in first call from socket_example
+tcp_server.cpp-45-
+tcp_server.cpp-46-    /*
+tcp_server.cpp-47-      Kernel, tell me which of my registered sockets have events available right now.
+tcp_server.cpp-48-      That's the thing: there isn't any socket in the EPOLLIN queue at the moment, excep the listener_socket_
+tcp_server.cpp:49:        The client sockets - even if they exist - were not yet registered in the epoll()
+tcp_server.cpp-50-      This makes the for loop run once in the socket_example
+tcp_server.cpp-51-    */
+tcp_server.cpp-52-    const int n = epoll_wait(epoll_fd_, events_, max_events, 0);
+tcp_server.cpp-53-    bool have_new_connection = false;
+tcp_server.cpp-54-    for (int i = 0; i < n; ++i) {
+tcp_server.cpp-55-      const auto &event = events_[i];
+tcp_server.cpp-56-      auto socket = reinterpret_cast<TCPSocket *>(event.data.ptr);
+tcp_server.cpp-57-
+tcp_server.cpp-58-      // Check for new (EPOLLIN) connections
+tcp_server.cpp-59-      if (event.events & EPOLLIN) { // Check whether this event is in the EPOLLIN queue
+tcp_server.cpp-60-        if (socket == &listener_socket_) {
+tcp_server.cpp-61-          logger_.log("%:% %() % EPOLLIN listener_socket:%\n", __FILE__, __LINE__, __FUNCTION__,
+tcp_server.cpp-62-                      Common::getCurrentTimeStr(&time_str_), socket->socket_fd_);
+tcp_server.cpp-63-          have_new_connection = true;
+tcp_server.cpp-64-          continue;
+tcp_server.cpp-65-        }
+tcp_server.cpp-66-        logger_.log("%:% %() % EPOLLIN socket:%\n", __FILE__, __LINE__, __FUNCTION__,
+tcp_server.cpp-67-                    Common::getCurrentTimeStr(&time_str_), socket->socket_fd_);
+tcp_server.cpp-68-        if (std::find(receive_sockets_.begin(), receive_sockets_.end(), socket) == receive_sockets_.end())
+tcp_server.cpp-69-          receive_sockets_.push_back(socket);
+tcp_server.cpp-70-      }
+tcp_server.cpp-71-
+tcp_server.cpp-72-      if (event.events & EPOLLOUT) {
+tcp_server.cpp-73-        logger_.log("%:% %() % EPOLLOUT socket:%\n", __FILE__, __LINE__, __FUNCTION__,
+tcp_server.cpp-74-                    Common::getCurrentTimeStr(&time_str_), socket->socket_fd_);
+tcp_server.cpp-75-        if (std::find(send_sockets_.begin(), send_sockets_.end(), socket) == send_sockets_.end())
+tcp_server.cpp-76-          send_sockets_.push_back(socket);
+tcp_server.cpp-77-      }
+tcp_server.cpp-78-
+tcp_server.cpp-79-      if (event.events & (EPOLLERR | EPOLLHUP)) {
+tcp_server.cpp-80-        logger_.log("%:% %() % EPOLLERR socket:%\n", __FILE__, __LINE__, __FUNCTION__,
+tcp_server.cpp-81-                    Common::getCurrentTimeStr(&time_str_), socket->socket_fd_);
+tcp_server.cpp-82-        if (std::find(receive_sockets_.begin(), receive_sockets_.end(), socket) == receive_sockets_.end())
+tcp_server.cpp-83-          receive_sockets_.push_back(socket);
+tcp_server.cpp-84-      }
+tcp_server.cpp-85-    }
+tcp_server.cpp-86-
+tcp_server.cpp-87-      /*
+tcp_server.cpp-88-          When have_new_connection is true, the kernel has a connection
+tcp_server.cpp-89-          waiting in the listening socket's accept queue.
+tcp_server.cpp-90-
+tcp_server.cpp-91-          The TCP handshake has already been completed by the kernel.
+tcp_server.cpp-92-
+tcp_server.cpp-93-          accept() is a system call wrapper that retrieves the pending
+tcp_server.cpp-94-          connection and returns the file descriptor of a new connected
+tcp_server.cpp-95-          server-side socket.
+tcp_server.cpp-96-
+tcp_server.cpp-97-          In our example:
+tcp_server.cpp-98-              Socket 5: listening socket.
+tcp_server.cpp-99-              Socket 6: client-side connected socket.
+tcp_server.cpp-100-             Socket 7: server-side connected socket returned by accept().
+tcp_server.cpp-101-
+tcp_server.cpp-102-         Sockets 6 and 7 can now exchange data in both directions, while
+tcp_server.cpp-103-         socket 5 remains available to accept new connections.
+tcp_server.cpp-104-
+tcp_server.cpp-105-         The application then creates a TCPSocket object to manage
+tcp_server.cpp-106-         socket 7, registers it with epoll, and adds it to receive_sockets_.
+tcp_server.cpp-107-
+tcp_server.cpp-108-         The while loop continues accepting pending connections until
+tcp_server.cpp-109-         accept() returns -1, normally because the accept queue is empty
+tcp_server.cpp-110-         and the listening socket is non-blocking.
+tcp_server.cpp-111-     */
+tcp_server.cpp-112-
+tcp_server.cpp-113-    while (have_new_connection) {
+tcp_server.cpp-114-      logger_.log("%:% %() % have_new_connection\n", __FILE__, __LINE__, __FUNCTION__,
+tcp_server.cpp-115-                  Common::getCurrentTimeStr(&time_str_));
+tcp_server.cpp-116-      sockaddr_storage addr; // imported struct
+tcp_server.cpp-117-      socklen_t addr_len = sizeof(addr); // 128 bytes (size in memory is different than size of its contents)
+tcp_server.cpp-118-      int fd = accept(listener_socket_.socket_fd_, reinterpret_cast<sockaddr *>(&addr), &addr_len);
+tcp_server.cpp-119-      // this is a handle for the client socket and the new server-side socket connection
+tcp_server.cpp-120-      if (fd == -1)
+tcp_server.cpp-121-     /*
+tcp_server.cpp-122-             Non-blocking means that a system call returns immediately if it cannot perform its operation without waiting.
+tcp_server.cpp-123-             Since the listener socket will not wait if there is not client socket waiting in the accept queue, it will exit through here.
+tcp_server.cpp-124-             If it were blocking, it'd wait for a new client socket arrive at the accept queue.
+tcp_server.cpp-125-     */
+tcp_server.cpp-126-     break;
+tcp_server.cpp-127-
+tcp_server.cpp-128-      ASSERT(setNonBlocking(fd) && disableNagle(fd),
+tcp_server.cpp-129-             "Failed to set non-blocking or no-delay on socket:" + std::to_string(fd));
+tcp_server.cpp-130-
+tcp_server.cpp-131-      logger_.log("%:% %() % accepted socket:%\n", __FILE__, __LINE__, __FUNCTION__,
+tcp_server.cpp-132-                  Common::getCurrentTimeStr(&time_str_), fd);
+tcp_server.cpp-133-
+tcp_server.cpp-134-      // the fd of the accepted connection receives a new socket instance in the application - although it's ready in the kernal (fd)
+tcp_server.cpp-135-      auto socket = new TCPSocket(logger_);
+tcp_server.cpp-136-      socket->socket_fd_ = fd;
+tcp_server.cpp-137-      socket->recv_callback_ = recv_callback_;
+tcp_server.cpp-138-      // this new server-side socket is added onto the epoll
+tcp_server.cpp-139-      ASSERT(addToEpollList(socket), "Unable to add socket. error:" + std::string(std::strerror(errno)));
+tcp_server.cpp-140-
+tcp_server.cpp-141-      // redundant check to ensure the socket is part of the receive_sockets [other check is in the for loop]
+tcp_server.cpp-142-      if (std::find(receive_sockets_.begin(), receive_sockets_.end(), socket) == receive_sockets_.end())
+tcp_server.cpp-143-        receive_sockets_.push_back(socket);
+tcp_server.cpp-144-    }
+tcp_server.cpp-145-  }
+tcp_server.cpp-146-}
+
+# server sendAndRecv
+
+tcp_server.cpp:27:  auto TCPServer::sendAndRecv() noexcept -> void {
+tcp_server.cpp-28-    auto recv = false;
+tcp_server.cpp-29-
+tcp_server.cpp-30-    std::for_each(receive_sockets_.begin(), receive_sockets_.end(), [&recv](auto socket) {
+tcp_server.cpp:31:      recv |= socket->sendAndRecv();
+tcp_server.cpp-32-    });
+tcp_server.cpp-33-
+tcp_server.cpp-34-    if (recv) // There were some events and they have all been dispatched, inform listener.
+tcp_server.cpp-35-      recv_finished_callback_();
+tcp_server.cpp-36-
+tcp_server.cpp-37-    std::for_each(send_sockets_.begin(), send_sockets_.end(), [](auto socket) {
+tcp_server.cpp:38:      socket->sendAndRecv();
+tcp_server.cpp-39-    });
+tcp_server.cpp-40-  }
+
+```
