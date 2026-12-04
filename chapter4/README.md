@@ -271,6 +271,7 @@ The sockets feature is so relevant on its own that I want to detail an entire se
 
 Starting with the flow, let's see how the whole thing works:
 
+A TCPSocket is a just a C++ object of a class that starts two data vector buffers (incoming and outbound buffers) of 64MB each. 
 ```shell
 TCPServer server(logger_); # socket_example.cpp
 
@@ -281,7 +282,10 @@ tcp_server.h-10-    }
 tcp_server.h:30:    TCPSocket listener_socket_;
 
 server.recv_callback_ = tcpServerRecvCallback;
+```
 
+Attributes for the class are set
+```shell
 # attributes below
 
 tcp_socket.h:55:    std::function<void(TCPSocket *s, Nanos rx_time)> recv_callback_ = nullptr;
@@ -289,7 +293,16 @@ tcp_socket.h:55:    std::function<void(TCPSocket *s, Nanos rx_time)> recv_callba
 server.recv_finished_callback_ = tcpServerRecvFinishedCallback
 
 tcp_server.h:40:    std::function<void()> recv_finished_callback_ = nullptr;
+```
 
+Function calls begin. The TCPServer class differs from the TCPSocket class in which the TCPServer is a TCPSocket class with additional methods (poll(), different sendAndRecv(), time_str and events. When the server begins to listen, it does the following:
+- it creates an epoll data structure instance from the kernel.
+- it calls connect with the is_listening = true.
+- a new socket is created using the syscall wrapper socket(
+- non-blocking is set (wait for a connection) and disableNagle (gather packets before sending) as well.
+- the listening socket is bound to the specific ip and port in the specified (lo=loopback) network.
+- the listening socket is also added to the Epoll list.
+```shell
 # function calls
 server.listen(iface, port);
 
@@ -304,6 +317,9 @@ tcp_server.cpp-18-    // listening is true here
 tcp_server.cpp-19-    ASSERT(listener_socket_.connect("", iface, port, true) >= 0,
 tcp_server.cpp-20-           "Listener socket failed to connect. iface:" + iface + " port:" + std::to_string(port) + " error:" +
 tcp_server.cpp-21-           std::string(std::strerror(errno)));
+tcp_server.cpp-22-
+tcp_server.cpp:23:    ASSERT(addToEpollList(&listener_socket_), "epoll_ctl() failed. error:" + std::string(std::strerror(errno)));
+tcp_server.cpp-24-  }
 
 tcp_socket.cpp:5:  auto TCPSocket::connect(const std::string &ip, const std::string &iface, int port, bool is_listening) -> int {
 tcp_socket.cpp-6-    // Note that needs_so_timestamp=true for FIFOSequencer.
@@ -343,7 +359,38 @@ socket_utils.h-116-
 socket_utils.h-117-      if (!socket_cfg.is_udp_) { // disable Nagle for TCP sockets.
 socket_utils.h-118-        ASSERT(disableNagle(socket_fd), "disableNagle() failed. errno:" + std::string(strerror(errno)));
 socket_utils.h-119-      }
-
+socket_utils.h-120-
+socket_utils.h-121-      if (!socket_cfg.is_listening_) {
+socket_utils.h-122-     // system call that lets the kernel find the listening socket for this socket to connect to
+socket_utils.h-123-        ASSERT(connect(socket_fd, rp->ai_addr, rp->ai_addrlen) != 1, "connect() failed. errno:" + std::string(strerror(errno)));
+socket_utils.h-124-      }
+socket_utils.h-125-
+socket_utils.h-126-      if (socket_cfg.is_listening_) { // allow re-using the address in the call to bind()
+socket_utils.h-127-        ASSERT(setsockopt(socket_fd, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char *>(&one), sizeof(one)) == 0, "setsockopt() SO_REUSEADDR failed. errno:" + std::string(strerror(errno)));
+socket_utils.h-128-      }
+socket_utils.h-129-
+socket_utils.h-130-      if (socket_cfg.is_listening_) {
+socket_utils.h-131-        // bind to the specified port number.
+socket_utils.h-132-        const sockaddr_in addr{AF_INET, htons(socket_cfg.port_), {htonl(INADDR_ANY)}, {}};
+socket_utils.h-133-        ASSERT(bind(socket_fd, socket_cfg.is_udp_ ? reinterpret_cast<const struct sockaddr *>(&addr) : rp->ai_addr, sizeof(addr)) == 0, "bind() failed. errno:%" + std::string(strerror(errno)));
+socket_utils.h-134-      }
+socket_utils.h-135-
+socket_utils.h-136-      if (!socket_cfg.is_udp_ && socket_cfg.is_listening_) { // listen for incoming TCP connections.
+socket_utils.h-137-        ASSERT(listen(socket_fd, MaxTCPServerBacklog) == 0, "listen() failed. errno:" + std::string(strerror(errno)));
+socket_utils.h-138-      }
+socket_utils.h-139-
+socket_utils.h-140-      if (socket_cfg.needs_so_timestamp_) { // enable software receive timestamps.
+socket_utils.h-141-        ASSERT(setSOTimestamp(socket_fd), "setSOTimestamp() failed. errno:" + std::string(strerror(errno)));
+socket_utils.h-142-      }
+socket_utils.h-143-    }
+socket_utils.h-144-
+socket_utils.h-145-    return socket_fd;
+socket_utils.h-146-  }
+socket_utils.h-147-}
+```
+After the server-side socket is created - which will listen at its own endpoint - the client sockets are created. They follow the same function for creation, which is
+the connect function, but with the caveat that they are set to false on their listening modes. This makes them be created as sockets throough low-level syscalls - wrapped in C++. They will also start a connection through the `connect(` call. This establishes the TCP handshake with the server-side socket. All about this connection is handled by the OS kernel. However, the client socket cannot connect directly with the server-side socket because the server-side socket needs to be open to listen to new, incoming connections. Hence, a new server-side socket must be created in the file descriptor of that connection. This is done in the poll() function. 
+```shell
 # creation of client sockets
 std::vector<TCPSocket *> clients(5); # socket_example.cpp
 
@@ -418,7 +465,37 @@ socket_utils.h-116-
 socket_utils.h-117-      if (!socket_cfg.is_udp_) { // disable Nagle for TCP sockets.
 socket_utils.h-118-        ASSERT(disableNagle(socket_fd), "disableNagle() failed. errno:" + std::string(strerror(errno)));
 socket_utils.h-119-      }
-
+socket_utils.h-120-
+socket_utils.h-121-      if (!socket_cfg.is_listening_) {
+socket_utils.h-122-     // system call that lets the kernel find the listening socket for this socket to connect to
+socket_utils.h-123-        ASSERT(connect(socket_fd, rp->ai_addr, rp->ai_addrlen) != 1, "connect() failed. errno:" + std::string(strerror(errno)));
+socket_utils.h-124-      }
+socket_utils.h-125-
+socket_utils.h-126-      if (socket_cfg.is_listening_) { // allow re-using the address in the call to bind()
+socket_utils.h-127-        ASSERT(setsockopt(socket_fd, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char *>(&one), sizeof(one)) == 0, "setsockopt() SO_REUSEADDR failed. errno:" + std::string(strerror(errno)));
+socket_utils.h-128-      }
+socket_utils.h-129-
+socket_utils.h-130-      if (socket_cfg.is_listening_) {
+socket_utils.h-131-        // bind to the specified port number.
+socket_utils.h-132-        const sockaddr_in addr{AF_INET, htons(socket_cfg.port_), {htonl(INADDR_ANY)}, {}};
+socket_utils.h-133-        ASSERT(bind(socket_fd, socket_cfg.is_udp_ ? reinterpret_cast<const struct sockaddr *>(&addr) : rp->ai_addr, sizeof(addr)) == 0, "bind() failed. errno:%" + std::string(strerror(errno)));
+socket_utils.h-134-      }
+socket_utils.h-135-
+socket_utils.h-136-      if (!socket_cfg.is_udp_ && socket_cfg.is_listening_) { // listen for incoming TCP connections.
+socket_utils.h-137-        ASSERT(listen(socket_fd, MaxTCPServerBacklog) == 0, "listen() failed. errno:" + std::string(strerror(errno)));
+socket_utils.h-138-      }
+socket_utils.h-139-
+socket_utils.h-140-      if (socket_cfg.needs_so_timestamp_) { // enable software receive timestamps.
+socket_utils.h-141-        ASSERT(setSOTimestamp(socket_fd), "setSOTimestamp() failed. errno:" + std::string(strerror(errno)));
+socket_utils.h-142-      }
+socket_utils.h-143-    }
+socket_utils.h-144-
+socket_utils.h-145-    return socket_fd;
+socket_utils.h-146-  }
+socket_utils.h-147-}
+```
+The server.poll() function is interesting because it checks with the kernel whether any sockets are flagged EPOLLIN for connections with the server-side socket. The epoll_wait returns quickly with a 0 timeout with the results. By now, in the first iteration, remember that EPOLLIN only has registered the server-side socket (in the TCPServer::listen fn) and the client sockets are not registered. As send_sockets and receive_sockets have both a size of 0, the first iteration will only contain n = 1 = listener_socket. A log will be emitted, the have_new_connection flag will be set to true and the while loop will break out because fd = -1, as there are no incoming socket connections in the acceptance queue. Yes, although the server has listened and establis the client has established a TCP handshake with the server, the client still needs to be accepted, which is basically generating a file descriptor for the connection, as the listening server cannot stop to focus on a connection and miss the other ones. 
+```shell
 # server.poll()
 tcp_server.cpp:43:  auto TCPServer::poll() noexcept -> void {
 tcp_server.cpp-44-    const int max_events = 1 + send_sockets_.size() + receive_sockets_.size(); // 1 + 0 + 0 in first call from socket_example
@@ -503,7 +580,7 @@ tcp_server.cpp-122-             Non-blocking means that a system call returns im
 tcp_server.cpp-123-             Since the listener socket will not wait if there is not client socket waiting in the accept queue, it will exit through here.
 tcp_server.cpp-124-             If it were blocking, it'd wait for a new client socket arrive at the accept queue.
 tcp_server.cpp-125-     */
-tcp_server.cpp-126-     break;
+tcp_server.cpp-126-     break; # BREAK HAPPENS HERE <-------------------BREAK----------------------------
 tcp_server.cpp-127-
 tcp_server.cpp-128-      ASSERT(setNonBlocking(fd) && disableNagle(fd),
 tcp_server.cpp-129-             "Failed to set non-blocking or no-delay on socket:" + std::to_string(fd));
@@ -524,7 +601,11 @@ tcp_server.cpp-143-        receive_sockets_.push_back(socket);
 tcp_server.cpp-144-    }
 tcp_server.cpp-145-  }
 tcp_server.cpp-146-}
+```
 
+Now, it's the turn for clients to get accepted. But first, they have their `client_msg` data copied from the program onto the heap in the outbound_data vector that had been 
+initialized earlier. Once that is done, the sendAndRecv() is called. 
+```shell
 # socket_example.cpp
 
   for (auto itr = 0; itr < 5; ++itr) {
@@ -552,7 +633,305 @@ tcp_socket.cpp-68-    // it updates the mem counter
 tcp_socket.cpp-69-    next_send_valid_index_ += len;
 tcp_socket.cpp-70-  }
 tcp_socket.cpp-71-}
+```
 
+recvmsg() is the system call wrapper that actually transfers incoming data from kernel space into userspace.
+This is why receiving before sending is particularly useful: the function can receive a message, construct a response through the callback, and send that response in the same invocation.
+```shell
+tcp_socket.cpp:31:      auto TCPSocket::sendAndRecv() noexcept -> bool {
+tcp_socket.cpp-32-
+tcp_socket.cpp-33-          // ============================================================
+tcp_socket.cpp-34-          // 1. PREPARE MEMORY TO RECEIVE METADATA
+tcp_socket.cpp-35-          // ============================================================
+tcp_socket.cpp-36-
+tcp_socket.cpp-37-          // Allocate a character array in userspace (typically on the stack).
+tcp_socket.cpp-38-          // This array will receive ancillary data (metadata) from the kernel.
+tcp_socket.cpp-39-          //
+tcp_socket.cpp-40-          // CMSG_SPACE calculates the memory required to store:
+tcp_socket.cpp-41-          //   - The control message header (cmsghdr).
+tcp_socket.cpp-42-          //   - The timestamp structure (timeval).
+tcp_socket.cpp-43-          //   - Any necessary alignment padding.
+tcp_socket.cpp-44-          char ctrl[CMSG_SPACE(sizeof(struct timeval))];
+tcp_socket.cpp-45-
+tcp_socket.cpp-46-          // Interpret the beginning of the ctrl array as a control
+tcp_socket.cpp-47-          // message header so that its individual fields can be accessed.
+tcp_socket.cpp-48-          //
+tcp_socket.cpp-49-          // No data is copied or transferred here.
+tcp_socket.cpp-50-          // This only changes how the memory address is interpreted.
+tcp_socket.cpp-51-          auto cmsg = reinterpret_cast<struct cmsghdr *>(&ctrl);
+tcp_socket.cpp-52-
+tcp_socket.cpp-53-
+tcp_socket.cpp-54-          // ============================================================
+tcp_socket.cpp-55-          // 2. PREPARE MEMORY TO RECEIVE ACTUAL TCP DATA
+tcp_socket.cpp-56-          // ============================================================
+tcp_socket.cpp-57-
+tcp_socket.cpp-58-          // iovec is a structure that tells the kernel:
+tcp_socket.cpp-59-          //   1. Where to write the incoming data.
+tcp_socket.cpp-60-          //   2. How many bytes it is allowed to write.
+tcp_socket.cpp-61-          //
+tcp_socket.cpp-62-          // inbound_data_ is the preallocated 64 MiB vector on the heap.
+tcp_socket.cpp-63-          //
+tcp_socket.cpp-64-          // next_rcv_valid_index_ indicates how many valid bytes are
+tcp_socket.cpp-65-          // already stored in the vector and where new data should begin.
+tcp_socket.cpp-66-          //
+tcp_socket.cpp-67-          // TCPBufferSize - next_rcv_valid_index_ gives the remaining
+tcp_socket.cpp-68-          // space available in the inbound buffer.
+tcp_socket.cpp-69-          iovec iov{
+tcp_socket.cpp-70-              inbound_data_.data() + next_rcv_valid_index_,
+tcp_socket.cpp-71-              TCPBufferSize - next_rcv_valid_index_
+tcp_socket.cpp-72-          };
+tcp_socket.cpp-73-
+tcp_socket.cpp-74-
+tcp_socket.cpp-75-          // ============================================================
+tcp_socket.cpp-76-          // 3. DESCRIBE ALL MEMORY DESTINATIONS TO THE KERNEL
+tcp_socket.cpp-77-          // ============================================================
+tcp_socket.cpp-78-
+tcp_socket.cpp-79-          // msghdr is a structure passed to recvmsg() that describes
+tcp_socket.cpp-80-          // where the kernel should store the information it returns.
+tcp_socket.cpp-81-          //
+tcp_socket.cpp-82-          // It contains pointers to our previously prepared buffers.
+tcp_socket.cpp-83-          // It does not contain the actual incoming message itself.
+tcp_socket.cpp-84-          msghdr msg{
+tcp_socket.cpp-85-              &socket_attrib_,        // Buffer for source address information.
+tcp_socket.cpp-86-              sizeof(socket_attrib_), // Size of the address buffer.
+tcp_socket.cpp-87-              &iov,                   // Where to store the actual TCP data.
+tcp_socket.cpp-88-              1,                      // Number of iovec structures provided.
+tcp_socket.cpp-89-              ctrl,                   // Where to store ancillary data.
+tcp_socket.cpp-90-              sizeof(ctrl),           // Available space for ancillary data.
+tcp_socket.cpp-91-              0                       // Output flags, initially zero.
+tcp_socket.cpp-92-          };
+tcp_socket.cpp-93-
+tcp_socket.cpp-94-
+tcp_socket.cpp-95-          // ============================================================
+tcp_socket.cpp-96-          // 4. RECEIVE DATA FROM THE KERNEL
+tcp_socket.cpp-97-          // ============================================================
+tcp_socket.cpp-98-
+tcp_socket.cpp-99-          // recvmsg() is a system call wrapper that asks the kernel
+tcp_socket.cpp-100-         // to retrieve incoming data associated with socket_fd_.
+tcp_socket.cpp-101-         //
+tcp_socket.cpp-102-         // The kernel copies:
+tcp_socket.cpp-103-         //   - Actual TCP data into inbound_data_ through iov.
+tcp_socket.cpp-104-         //   - Available ancillary data into ctrl.
+tcp_socket.cpp-105-         //
+tcp_socket.cpp-106-         // MSG_DONTWAIT makes this operation non-blocking.
+tcp_socket.cpp-107-         // The thread does not wait for data to become available.
+tcp_socket.cpp-108-         //
+tcp_socket.cpp-109-         // Possible return values:
+tcp_socket.cpp-110-         //   > 0 : Number of payload bytes successfully received.
+tcp_socket.cpp-111-         //   = 0 : Peer closed its sending direction (normally).
+tcp_socket.cpp-112-         //   = -1: No data available or another error occurred.
+tcp_socket.cpp-113-         const auto read_size = recvmsg(socket_fd_, &msg, MSG_DONTWAIT);
+tcp_socket.cpp-114-
+tcp_socket.cpp-115-
+tcp_socket.cpp-116-         // Only process incoming data if at least one byte was received.
+tcp_socket.cpp-117-         if (read_size > 0) {
+tcp_socket.cpp-118-
+tcp_socket.cpp-119-             // Update the number of valid bytes in the inbound buffer.
+tcp_socket.cpp-120-             //
+tcp_socket.cpp-121-             // This also determines where subsequent incoming data
+tcp_socket.cpp-122-             // should be written.
+tcp_socket.cpp-123-             next_rcv_valid_index_ += read_size;
+tcp_socket.cpp-124-
+tcp_socket.cpp-125-
+tcp_socket.cpp-126-             // ========================================================
+tcp_socket.cpp-127-             // 5. EXTRACT THE KERNEL RECEPTION TIMESTAMP
+tcp_socket.cpp-128-             // ========================================================
+tcp_socket.cpp-129-
+tcp_socket.cpp-130-             // Variable that will hold the kernel reception timestamp
+tcp_socket.cpp-131-             // converted into nanoseconds.
+tcp_socket.cpp-132-             // Remains zero if the expected timestamp is not extracted.
+tcp_socket.cpp-133-             Nanos kernel_time = 0;
+tcp_socket.cpp-134-
+tcp_socket.cpp-135-             // Structure that will hold the original timestamp.
+tcp_socket.cpp-136-             // timeval contains two members:
+tcp_socket.cpp-137-             //   tv_sec  : seconds.
+tcp_socket.cpp-138-             //   tv_usec : microseconds.
+tcp_socket.cpp-139-             timeval time_kernel;
+tcp_socket.cpp-140-
+tcp_socket.cpp-141-             // Check whether the control message contains the expected
+tcp_socket.cpp-142-             // kernel-generated reception timestamp.
+tcp_socket.cpp-143-             //
+tcp_socket.cpp-144-             // SOL_SOCKET:
+tcp_socket.cpp-145-             //   The metadata belongs to the socket level.
+tcp_socket.cpp-146-             //
+tcp_socket.cpp-147-             // SCM_TIMESTAMP:
+tcp_socket.cpp-148-             //   The metadata represents a reception timestamp.
+tcp_socket.cpp-149-             //
+tcp_socket.cpp-150-             // CMSG_LEN(sizeof(time_kernel)):
+tcp_socket.cpp-151-             //   Verify that the control message has the expected size,
+tcp_socket.cpp-152-             //   including its header and timestamp data.
+tcp_socket.cpp-153-             //
+tcp_socket.cpp-154-             // This length is unrelated to the size of the TCP payload.
+tcp_socket.cpp-155-             if (cmsg->cmsg_level == SOL_SOCKET &&
+tcp_socket.cpp-156-                 cmsg->cmsg_type == SCM_TIMESTAMP &&
+tcp_socket.cpp-157-                 cmsg->cmsg_len == CMSG_LEN(sizeof(time_kernel))) {
+tcp_socket.cpp-158-
+tcp_socket.cpp-159-                 // CMSG_DATA(cmsg) returns a pointer to the actual
+tcp_socket.cpp-160-                 // ancillary data, skipping the control message header.
+tcp_socket.cpp-161-                 //
+tcp_socket.cpp-162-                 // memcpy copies the timestamp bytes from ctrl into
+tcp_socket.cpp-163-                 // the time_kernel structure.
+tcp_socket.cpp-164-                 //
+tcp_socket.cpp-165-                 // This is a userspace-to-userspace memory copy.
+tcp_socket.cpp-166-                 // The timestamp was already retrieved from the kernel
+tcp_socket.cpp-167-                 // during recvmsg().
+tcp_socket.cpp-168-                 memcpy(&time_kernel, CMSG_DATA(cmsg), sizeof(time_kernel));
+tcp_socket.cpp-169-
+tcp_socket.cpp-170-                 // Convert both components of the timestamp into
+tcp_socket.cpp-171-                 // nanoseconds and combine them.
+tcp_socket.cpp-172-                 //
+tcp_socket.cpp-173-                 // 1 second      = 1,000,000,000 nanoseconds.
+tcp_socket.cpp-174-                 // 1 microsecond =         1,000 nanoseconds.
+tcp_socket.cpp-175-                 kernel_time = time_kernel.tv_sec * NANOS_TO_SECS
+tcp_socket.cpp-176-                             + time_kernel.tv_usec * NANOS_TO_MICROS;
+tcp_socket.cpp-177-             }
+tcp_socket.cpp-178-
+tcp_socket.cpp-179-
+tcp_socket.cpp-180-             // ========================================================
+tcp_socket.cpp-181-             // 6. MEASURE AND LOG THE RECEPTION DELAY
+tcp_socket.cpp-182-             // ========================================================
+tcp_socket.cpp-183-
+tcp_socket.cpp-184-             // Obtain the current time from the application's perspective,
+tcp_socket.cpp-185-             // after the incoming data has been retrieved.
+tcp_socket.cpp-186-             const auto user_time = getCurrentNanos();
+tcp_socket.cpp-187-
+tcp_socket.cpp-188-             // Log:
+tcp_socket.cpp-189-             //   socket : File descriptor of the receiving socket.
+tcp_socket.cpp-190-             //   len    : Total valid bytes in the inbound buffer.
+tcp_socket.cpp-191-             //   utime  : Application timestamp.
+tcp_socket.cpp-192-             //   ktime  : Kernel reception timestamp.
+tcp_socket.cpp-193-             //   diff   : Difference between these two timestamps.
+tcp_socket.cpp-194-             //
+tcp_socket.cpp-195-             // When both timestamps are valid and comparable, this
+tcp_socket.cpp-196-             // difference estimates the kernel-to-application delay,
+tcp_socket.cpp-197-             // rather than the network transmission latency.
+tcp_socket.cpp-198-             logger_.log("%:% %() % read socket:% len:% utime:% ktime:% diff:%\n",
+tcp_socket.cpp-199-                         __FILE__, __LINE__, __FUNCTION__,
+tcp_socket.cpp-200-                         Common::getCurrentTimeStr(&time_str_),
+tcp_socket.cpp-201-                         socket_fd_,
+tcp_socket.cpp-202-                         next_rcv_valid_index_,
+tcp_socket.cpp-203-                         user_time,
+tcp_socket.cpp-204-                         kernel_time,
+tcp_socket.cpp-205-                         (user_time - kernel_time));
+tcp_socket.cpp-206-
+tcp_socket.cpp-207-
+tcp_socket.cpp-208-             // ========================================================
+tcp_socket.cpp-209-             // 7. PROCESS THE RECEIVED DATA
+tcp_socket.cpp-210-             // ========================================================
+tcp_socket.cpp-211-
+tcp_socket.cpp-212-             // Execute the receive callback previously registered
+tcp_socket.cpp-213-             // for this TCPSocket.
+tcp_socket.cpp-214-             //
+tcp_socket.cpp-215-             // "this" is a pointer to the current TCPSocket object,
+tcp_socket.cpp-216-             // allowing the callback to access its inbound buffer,
+tcp_socket.cpp-217-             // outbound buffer, file descriptor and other members.
+tcp_socket.cpp-218-             //
+tcp_socket.cpp-219-             // In socket_example.cpp, the server's callback:
+tcp_socket.cpp-220-             //   1. Reads the message from inbound_data_.
+tcp_socket.cpp-221-             //   2. Resets next_rcv_valid_index_.
+tcp_socket.cpp-222-             //   3. Constructs a reply.
+tcp_socket.cpp-223-             //   4. Calls TCPSocket::send() to copy the reply into
+tcp_socket.cpp-224-             //      outbound_data_.
+tcp_socket.cpp-225-             //
+tcp_socket.cpp-226-             // The callback executes synchronously on the same thread
+tcp_socket.cpp:227:             // that called sendAndRecv().
+tcp_socket.cpp-228-             recv_callback_(this, kernel_time);
+tcp_socket.cpp-229-         }
+tcp_socket.cpp-230-
+tcp_socket.cpp-231-
+tcp_socket.cpp-232-         // ============================================================
+tcp_socket.cpp-233-         // 8. SEND OUTGOING DATA TO THE KERNEL
+tcp_socket.cpp-234-         // ============================================================
+tcp_socket.cpp-235-
+tcp_socket.cpp-236-         // Check whether the application's outbound buffer contains
+tcp_socket.cpp-237-         // any valid bytes waiting to be sent.
+tcp_socket.cpp-238-         //
+tcp_socket.cpp:239:         // These bytes may have been placed there before sendAndRecv()
+tcp_socket.cpp-240-         // was called, or by the receive callback executed above.
+tcp_socket.cpp-241-         if (next_send_valid_index_ > 0) {
+tcp_socket.cpp-242-
+tcp_socket.cpp-243-             // ::send() is a system call wrapper that attempts to transfer
+tcp_socket.cpp-244-             // outgoing data from the application's outbound vector
+tcp_socket.cpp-245-             // (heap memory in userspace) to the kernel's socket send path.
+tcp_socket.cpp-246-             //
+tcp_socket.cpp-247-             // The kernel subsequently handles TCP transmission.
+tcp_socket.cpp-248-             //
+tcp_socket.cpp-249-             // Arguments:
+tcp_socket.cpp-250-             //   socket_fd_:
+tcp_socket.cpp-251-             //     Identifies the kernel socket through which to send.
+tcp_socket.cpp-252-             //
+tcp_socket.cpp-253-             //   outbound_data_.data():
+tcp_socket.cpp-254-             //     Address of the first byte of the outbound buffer.
+tcp_socket.cpp-255-             //
+tcp_socket.cpp-256-             //   next_send_valid_index_:
+tcp_socket.cpp-257-             //     Number of valid outgoing bytes to send.
+tcp_socket.cpp-258-             //
+tcp_socket.cpp-259-             //   MSG_DONTWAIT:
+tcp_socket.cpp-260-             //     Do not wait for the kernel socket to become writable.
+tcp_socket.cpp-261-             //
+tcp_socket.cpp-262-             //   MSG_NOSIGNAL:
+tcp_socket.cpp-263-             //     Prevent SIGPIPE from being generated if the connection
+tcp_socket.cpp-264-             //     is broken and sending results in EPIPE.
+tcp_socket.cpp-265-             //
+tcp_socket.cpp-266-             // The return value n is the number of bytes accepted by
+tcp_socket.cpp-267-             // the kernel, or -1 if an error occurred.
+tcp_socket.cpp-268-             const auto n = ::send(
+tcp_socket.cpp-269-                 socket_fd_,
+tcp_socket.cpp-270-                 outbound_data_.data(),
+tcp_socket.cpp-271-                 next_send_valid_index_,
+tcp_socket.cpp-272-                 MSG_DONTWAIT | MSG_NOSIGNAL
+tcp_socket.cpp-273-             );
+tcp_socket.cpp-274-
+tcp_socket.cpp-275-             // Log the result of the send operation.
+tcp_socket.cpp-276-             // A successful send does not necessarily mean that the
+tcp_socket.cpp-277-             // receiving application has already read the data.
+tcp_socket.cpp-278-             logger_.log("%:% %() % send socket:% len:%\n",
+tcp_socket.cpp-279-                         __FILE__, __LINE__, __FUNCTION__,
+tcp_socket.cpp-280-                         Common::getCurrentTimeStr(&time_str_),
+tcp_socket.cpp-281-                         socket_fd_, n);
+tcp_socket.cpp-282-         }
+tcp_socket.cpp-283-
+tcp_socket.cpp-284-
+tcp_socket.cpp-285-         // ============================================================
+tcp_socket.cpp-286-         // 9. RESET THE OUTBOUND BUFFER INDEX
+tcp_socket.cpp-287-         // ============================================================
+tcp_socket.cpp-288-
+tcp_socket.cpp-289-         // Mark the outbound buffer as containing zero valid bytes.
+tcp_socket.cpp-290-         //
+tcp_socket.cpp-291-         // This does NOT erase, resize or deallocate the vector.
+tcp_socket.cpp-292-         // Its 64 MiB of allocated storage remains available.
+tcp_socket.cpp-293-         //
+tcp_socket.cpp-294-         // The next call to TCPSocket::send() will start copying
+tcp_socket.cpp-295-         // outgoing data from the beginning of the vector again.
+tcp_socket.cpp-296-         //
+tcp_socket.cpp-297-         // WARNING: This implementation resets the index even if
+tcp_socket.cpp-298-         // ::send() failed or accepted only part of the outgoing data.
+tcp_socket.cpp-299-         next_send_valid_index_ = 0;
+tcp_socket.cpp-300-
+tcp_socket.cpp-301-
+tcp_socket.cpp-302-         // ============================================================
+tcp_socket.cpp-303-         // 10. REPORT WHETHER INCOMING DATA WAS RECEIVED
+tcp_socket.cpp-304-         // ============================================================
+tcp_socket.cpp-305-
+tcp_socket.cpp-306-         // Return true if at least one byte was received.
+tcp_socket.cpp-307-         // Otherwise, return false.
+tcp_socket.cpp-308-         //
+tcp_socket.cpp-309-         // This return value indicates reception success,
+tcp_socket.cpp-310-         // not transmission success.
+tcp_socket.cpp-311-         return (read_size > 0);
+tcp_socket.cpp-312-     }
+tcp_socket.cpp-313-
+tcp_socket.cpp-314-  /// Write outgoing data to the send buffers (outbound_data_) that initialized in the constructor of TCPSocket class
+tcp_socket.cpp-315-  /// with TCPBufferSize of storage (64MiB)
+tcp_socket.cpp-316-  auto TCPSocket::send(const void *data, size_t len) noexcept -> void {
+tcp_socket.cpp-317-    // memcpy copies the data coming to the heap and occupies a size of len
+tcp_socket.cpp-318-    memcpy(outbound_data_.data() + next_send_valid_index_, data, len);
+tcp_socket.cpp-319-    // it updates the mem counter
+tcp_socket.cpp-320-    next_send_valid_index_ += len;
+tcp_socket.cpp-321-  }
+tcp_socket.cpp-322-}
+```
+```shell
 # server.poll()
 tcp_server.cpp:43:  auto TCPServer::poll() noexcept -> void {
 tcp_server.cpp-44-    const int max_events = 1 + send_sockets_.size() + receive_sockets_.size(); // 1 + 0 + 0 in first call from socket_example
@@ -677,3 +1056,14 @@ tcp_server.cpp-39-    });
 tcp_server.cpp-40-  }
 
 ```
+In socket_example.cpp, the main execution flow is:
+
+Client: send() copies the message into its outbound buffer.
+
+Client: sendAndRecv() checks for incoming data and then transmits the outgoing message.
+
+Server: poll() checks whether any registered sockets have events ready.
+
+Server: sendAndRecv() receives the client's message, executes the callback that prepares a reply, and transmits that reply.
+
+Client: During its next sendAndRecv() call, receives the server's previous reply and sends its next message.
