@@ -145,6 +145,65 @@ Another important fact about logging: the log function treats every single chara
 is only for the arguments, which may be of a different type. This shows that if we have a logger.log("any string") without any argument,
 the function overloading will not even be used.
 
+1. Does main open the file and logger_thread_ write to it? How does that work internally?
+Yes—and it is 100% allowed and safe.
+• How it works internally on Linux: When main calls file_.open(file_name) (logging.h:100), the Linux kernel hands back an
+integer file descriptor (e.g., fd = 3) stored inside std::ofstream file_. Just like heap memory, file descriptors belong to the
+entire process, not to a single thread—so logger_thread_ (which accesses file_ through the captured this pointer) can legally
+write to fd = 3.
+• Why it's thread-safe without a mutex: main and logger_thread_ never touch file_ at the same time:
+1. main calls file_.open(...) (logging.h:100) before logger_thread_ exists.
+2. Only logger_thread_ writes (file_ <<) and flushes (file_.flush()) while running (logging.h:58-89).
+3. main waits for logger_thread_->join() (logging.h:119) and calls file_.close() (logging.h:121) after logger_thread_ has
+completely stopped.
+
+In a trading system, the hot path is the time-critical thread executing between receiving market data and sending a trade
+order—where every nanosecond matters.
+• In logging.h, the producer thread (main) calling logger.log(...) is the hot path.
+• The background consumer thread (logger_thread_) running flushQueue() is the cold (off-path) thread, where spending
+microseconds/milliseconds does not slow down trading.
+──────
+2. How is formatting avoided on the hot path? (Exact Code)
+
+Compare where the raw value enters vs. where it gets formatted into text:
+
+• On the hot path (main, logging.h:128-139) — ZERO formatting:
+auto pushValue(const LogElement &log_element) noexcept {
+*(queue_.getNextToWriteTo()) = log_element; // copies raw bytes into RAM
+queue_.updateWriteIndex();
+}
+auto pushValue(const int value) noexcept {
+pushValue(LogElement{LogType::INTEGER, {.i = value}}); // NO to_string(), NO file_ <<!
+}
+It just tags the raw binary int with LogType::INTEGER, drops it into queue_, and returns immediately.
+• Off the hot path (logger_thread_, logging.h:56-62) — Formatting happens HERE:
+switch (next->type_) {
+case LogType::INTEGER:
+file_ << next->u_.i; // Slow binary-to-ASCII formatting happens on the background thread
+break;
+
+──────
+3. Why union instead of struct? Memory savings OR performance savings?
+
+BOTH—in low-latency C++, smaller memory directly produces faster CPU performance!
+
+Look at LogElement in logging.h:30-44:
+
+• With union u_: All 9 types overlap in the same 8 bytes → sizeof(LogElement) = 16 bytes (1 byte type_ + 7 bytes alignment
+padding + 8 bytes u_).
+• 8 * 1024 * 1024 queue slots (logging.h:13) = 128 MB in RAM.
+• If u_ were a struct: All 9 types get separate space (char + int + long + long long + unsigned + unsigned long + unsigned long
+long + float + double) → sizeof(LogElement) ≈ 64 bytes (4× bigger).
+• 8 * 1024 * 1024 queue slots = ~512 MB in RAM!
+
+
+How that 4× memory reduction gives direct speed gains:
+
+1. 4× less copying on the hot path: Every time line 129 runs *(queue_.getNextToWriteTo()) = log_element;, the CPU copies 16
+bytes instead of 64 bytes.
+2. 4× better L1/L2 cache efficiency: One CPU cache line is 64 bytes. With union, 4 LogElements fit inside a single cache line
+(instead of just 1 with a struct), causing 4× fewer cache misses as main and logger_thread_ walk through queue_.
+
 #### Feature Explanation
 Prompt:
 ```

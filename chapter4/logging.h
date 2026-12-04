@@ -132,7 +132,7 @@ namespace Common {
       std::string time_str;
       std::cerr << Common::getCurrentTimeStr(&time_str) << " Flushing and closing Logger for " << file_name_ << std::endl;
 
-      // it waits until the queue is empty
+      // it waits until the queue is empty because producer is faster than consumer. This is hit as soon as main returns 0.
       while (queue_.size()) {
         using namespace std::literals::chrono_literals;
         std::this_thread::sleep_for(1s);
@@ -148,7 +148,7 @@ namespace Common {
     /// It's a fast alternative to if/else branching.
     /// Also, only the args in the logger.log will use this overloading. String-only logs will always default to the ::CHAR type.
     auto pushValue(const LogElement &log_element) noexcept {
-      *(queue_.getNextToWriteTo()) = log_element;
+      *(queue_.getNextToWriteTo()) = log_element; // copies raw bytes into RAM
       queue_.updateWriteIndex();
     }
 
@@ -259,7 +259,9 @@ namespace Common {
 
 
     LFQueue<LogElement> queue_; // lock-free queue that is shared between main and logging thread
-    std::atomic<bool> running_ = {true}; // swith on and off
+    std::atomic<bool> running_ = {true}; // swith on and off - this is atomic because both the main and the logger_thread read it.
+    // if it weren't atomic, the compiler might interpret the while(running_) loop as while(true), as the logger_thread doesn't
+    // update running_ and the default value is a true.
     std::thread *logger_thread_ = nullptr;
   };
 
