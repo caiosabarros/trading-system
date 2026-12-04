@@ -127,6 +127,24 @@ Lock-free characteristic comes from avoiding mutexes, which pauses and wakes dif
 
 Thread affinity: can pin the threads to separate CPU cores, reducing CPU migrations and competition for execution resources.
 
+Memory Pool: The memory pool is simply a dynamically allocated vector. However, one of its capabilities is that it is instantiated 
+as an object at some point, as it is a class. Then, the specific type T is specified. At compile time, the new space is computed for
+size of memory pool * (T size + bool size + padding size). Hence, if I try adding an element from another type T, the compiler would
+complain, as the types would mismatch. 
+
+Logging: The logging feature of the trading system application is built with two threads: the main thread (producer) and the logger 
+thread (consumer). The main thread uses function overloading to check each character type in a string to be logged and adds it to a
+lock-free queue. The consumer reads each character in the queue and appends it to a file using the character type to select how the 
+character will be interpreted by the OS. For example, std::ofstream uses the UTF-8/ASCII translation table when translating each 
+character into human-readable output. However, the faster way to do this is to have each line in the logs obey a specific pattern 
+or schema that is saved outside of the application. Hence, once the binary logs have been generated and matched against the pattern, 
+a correct interpretation can be found. This is useful especially if the logs are not read at the same time they are output to the 
+file. 
+
+Another important fact about logging: the log function treats every single character in a string as a char. All the function overloading
+is only for the arguments, which may be of a different type. This shows that if we have a logger.log("any string") without any argument,
+the function overloading will not even be used.
+
 #### Feature Explanation
 Prompt:
 ```

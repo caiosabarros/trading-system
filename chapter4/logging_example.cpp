@@ -7,7 +7,8 @@ int main() {
 
 	Logger logger("random_file.log");
 
-	logger.log("Hello World - 6:29 PM - 11/18/2026");
-
+	logger.log("Hello World - 5:23 - HARDOCODED!");
+	logger.log("Hello, babby %%");
+	logger.log("Hello, baby %s and %d",3,4,5);
 	return 0;
 }

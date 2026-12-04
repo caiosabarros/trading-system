@@ -52,10 +52,11 @@ namespace Common {
       while (running_) {
 						// this condition ensure that consumer will not do anything before the producer writes,
 						// as queue.size() will be 0. Next also increments only when something is written by the producer.
+						// overloading happens at compile time, whereas branching happens at runtime.
         for (auto next = queue_.getNextToRead(); queue_.size() && next; next = queue_.getNextToRead()) {
           switch (next->type_) {
             case LogType::CHAR:
-              file_ << next->u_.c;
+              file_ << next->u_.c; // this is where the character is written to the file
               break;
             case LogType::INTEGER:
               file_ << next->u_.i;
@@ -88,6 +89,15 @@ namespace Common {
 	// sending it to disk
         file_.flush();
 
+	// Why does it wait for 10ms?
+	/*
+	  1. To stop burning 100% of a CPU core: flushQueue() runs inside an infinite while (running_) loop (logging.h:52). Without
+	  sleep_for(10ms), once the queue is empty it would spin millions of times per second calling getNextToRead() and file_.flush(),
+	  wasting a whole CPU core and stealing resources from your actual trading threads.
+	  2. To batch disk writes: Sleeping 10ms lets new log entries accumulate in queue_ for 10 milliseconds so logger_thread_ drains
+	  and flushes them to disk in batches (at most 100 flushes/sec), rather than hammering the disk on every single character—while
+	  still feeling instant to a human reading the log file.
+	*/
         using namespace std::literals::chrono_literals;
         std::this_thread::sleep_for(10ms);
       }
@@ -104,6 +114,18 @@ namespace Common {
       logger_thread_ = createAndStartThread(-1, "Common/Logger " + file_name_, [this]() { flushQueue(); });
       ASSERT(logger_thread_ != nullptr, "Failed to start Logger thread.");
     }
+
+    /*
+    Notes on flushQueue():
+	In thread_example.cpp:21 (dummyFn) and lf_queue_example.cpp:40 (consumeFunction), those are standalone functions, so
+  func(args...) works directly.
+  • By contrast, flushQueue() is a member function inside class Logger (logging.h:46-51). A member function cannot run on its
+  own—it needs a Logger instance (this) so it knows which queue_, file_, and running_ belong to it.
+  • If you tried passing flushQueue directly to createAndStartThread, it wouldn't compile because func() in thread_utils.h has no
+  Logger object to call it on.
+  • Wrapping it in [this]() { flushQueue(); } (logging.h:104) packages the this pointer together with the call this->flushQueue()
+  into a normal 0-argument callable (func()) that createAndStartThread can execute directly on the new thread.
+    */
 
     // Destructor is called when the lifetime of Logger() class ends
     ~Logger() {
@@ -122,9 +144,9 @@ namespace Common {
       std::cerr << Common::getCurrentTimeStr(&time_str) << " Logger for " << file_name_ << " exiting." << std::endl;
     }
 
-    // All these pushValue functions were implemented so that C++ can dynamically discover which fn to execute
-    // One push function could have been made, but it would contain too much branch possibilities (if/else's),
-    // Causing delay in our system
+    /// This technique of the same function name, but different argument types is called **function overloading**
+    /// It's a fast alternative to if/else branching.
+    /// Also, only the args in the logger.log will use this overloading. String-only logs will always default to the ::CHAR type.
     auto pushValue(const LogElement &log_element) noexcept {
       *(queue_.getNextToWriteTo()) = log_element;
       queue_.updateWriteIndex();
@@ -180,18 +202,20 @@ namespace Common {
 
     // if log fn receives not only string, but also % with interpolated arguments
     template<typename T, typename... A>
-    auto log(const char *s, const T &value, A... args) noexcept {
-      while (*s) {
+    auto log(const char *s, const T &value, A... args) noexcept { // const char *s is a pointer to a string
+      while (*s) { // actual character
         if (*s == '%') {
           if (*(s + 1) == '%') [[unlikely]] { // to allow %% -> % escape character.
-            ++s;
+            ++s; // inscrease the pointer, ignoring the escape character
           } else {
-            pushValue(value); // substitute % with the value specified in the arguments.
-            log(s + 1, args...); // pop an argument and call self recursively.
+            pushValue(value); // replace % with the value specified in the arguments.
+            log(s + 1, args...); // the % was dropped, and a pointer for the rest of the string (s+1) is called with the args argument
+				 // the value argument will be first argument in args and the rest will continue in args - until recursion consumes them all.
             return;
           }
         }
-        pushValue(*s++);
+	// same as pushValue(*s), then s = s+1
+        pushValue(*s++); // dereference it, then increase the ptr s = s + 1 -> operator-precedence rule: *(s++) before (*s)++.
       }
       FATAL("extra arguments provided to log()");
     }
@@ -220,7 +244,19 @@ namespace Common {
 
   private:
     const std::string file_name_; // file name
-    std::ofstream file_; // actual file where logs go
+    // ofstream uses UTF-8 by default. An alternative library (std::ios::binary) could have been chosen
+    // but it would make all the logs come out in gibberish. Choosing an UTF-8 library has the latency cost of
+    // converting each char into its ASCII type in the consumer thread (when 'file_ <<' is done). However, the data is human-readable. 
+    /*
+	This is how all of the function overloading loops would have been saved
+        file_.open(file_name, std::ios::binary); //
+        file_.write(reinterpret_cast<const char *>(next), sizeof(LogElement));
+
+	Although the binary output could have been decoded by an external application later, the mapping between binary and meaning
+	would still need to happen somehow.
+    */
+    std::ofstream file_;
+
 
     LFQueue<LogElement> queue_; // lock-free queue that is shared between main and logging thread
     std::atomic<bool> running_ = {true}; // swith on and off
