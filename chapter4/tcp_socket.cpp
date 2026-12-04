@@ -50,6 +50,7 @@ namespace Common {
     // If there is outgoing data waiting in the application's send buffer, hand it to the operating system.
     if (next_send_valid_index_ > 0) {
       // Non-blocking call to send data.
+      // ::send is a system call wrapper that transfers the data from the heap onto the kernel - which in turn handles the transfer
       const auto n = ::send(socket_fd_, outbound_data_.data(), next_send_valid_index_, MSG_DONTWAIT | MSG_NOSIGNAL);
       logger_.log("%:% %() % send socket:% len:%\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_), socket_fd_, n);
     }
@@ -59,10 +60,10 @@ namespace Common {
     return (read_size > 0);
   }
 
-  /// Write outgoing data to the send buffers.
+  /// Write outgoing data to the send buffers (outbound_data_) that initialized in the constructor of TCPSocket class
+  /// with TCPBufferSize of storage (64MiB)
   auto TCPSocket::send(const void *data, size_t len) noexcept -> void {
-    // it gets the data in the var, starts at the next available mem addr
-    // copies the data there, a data of length len
+    // memcpy copies the data coming to the heap and occupies a size of len
     memcpy(outbound_data_.data() + next_send_valid_index_, data, len);
     // it updates the mem counter
     next_send_valid_index_ += len;

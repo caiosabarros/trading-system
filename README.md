@@ -237,4 +237,6 @@ asynchronously while `main` sleeps for `1s` (to keep stack references alive) bef
 
 TODO:
 - [ ] Understand the tcp_server files
-
+- [ ] Timestamp validation: read_size > 0 does not guarantee that ancillary data was received. The code should use CMSG_FIRSTHDR(&msg) to verify that a control message exists before accessing it, and ensure proper buffer alignment.
+- [ ] Partial sends: ::send() may accept fewer bytes than requested. Resetting next_send_valid_index_ unconditionally could discard unsent data.
+- [ ] Buffer overflow: TCPSocket::send() does not check whether sufficient space remains in outbound_data_.

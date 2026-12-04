@@ -4,6 +4,7 @@
 
 namespace Common {
   struct TCPServer {
+    /// TCPServer is a C++ object in the application that manager a kernel socket through `listener_socket_` and epoll events
     explicit TCPServer(Logger &logger)
         : listener_socket_(logger), logger_(logger) {
     }
@@ -25,6 +26,7 @@ namespace Common {
     /// Socket on which this server is listening for new connections on.
     // Which epoll instance to consult 
     int epoll_fd_ = -1;
+    // Application socket - TCPSocket initializes with a logger and data buffers
     TCPSocket listener_socket_;
 
     epoll_event events_[1024];

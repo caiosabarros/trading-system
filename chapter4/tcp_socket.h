@@ -9,9 +9,12 @@ namespace Common {
   /// Size of our send and receive buffers in bytes.
   constexpr size_t TCPBufferSize = 64 * 1024 * 1024;
 
+  /// TCPSocket is a C++ object that manages a kernel socket
+  /// The kernel socket is the actual endpoint managed by Linux and created through the socket() @socket_utils.h
   struct TCPSocket {
     explicit TCPSocket(Logger &logger)
         : logger_(logger) {
+      // allocate space at startup instead of doing it dynamically (more expensive)
       outbound_data_.resize(TCPBufferSize);
       inbound_data_.resize(TCPBufferSize);
     }

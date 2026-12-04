@@ -109,6 +109,7 @@ namespace Common {
     int socket_fd = -1;
     int one = 1;
     for (addrinfo *rp = result; rp; rp = rp->ai_next) {
+                         // system call to create the socket/endpoint on the kernel
       ASSERT((socket_fd = socket(rp->ai_family, rp->ai_socktype, rp->ai_protocol)) != -1, "socket() failed. errno:" + std::string(strerror(errno)));
 
       ASSERT(setNonBlocking(socket_fd), "setNonBlocking() failed. errno:" + std::string(strerror(errno)));
@@ -117,7 +118,8 @@ namespace Common {
         ASSERT(disableNagle(socket_fd), "disableNagle() failed. errno:" + std::string(strerror(errno)));
       }
 
-      if (!socket_cfg.is_listening_) { // establish connection to specified address.
+      if (!socket_cfg.is_listening_) {
+	// system call that lets the kernel find the listening socket for this socket to connect to
         ASSERT(connect(socket_fd, rp->ai_addr, rp->ai_addrlen) != 1, "connect() failed. errno:" + std::string(strerror(errno)));
       }
 
