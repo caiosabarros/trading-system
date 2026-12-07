@@ -7,3 +7,6 @@ dummy
 
 # Generated assembly files
 *.s
+
+# Hidden files I made
+.temp

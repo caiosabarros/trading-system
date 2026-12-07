@@ -1,0 +1,247 @@
+Creating TCPServer on iface:lo port:12345
+/home/caiosa/cplusplus/chapter4/socket_utils.h:98 createSocket() Thu Dec  3 21:46:11 2026 cfg:SocketCfg[ip: iface:lo port:12345 is_udp:0 is_listening:1 needs_SO_timestamp:1]
+Connecting TCPClient-[0] on ip:127.0.0.1 iface:lo port:12345
+/home/caiosa/cplusplus/chapter4/socket_utils.h:98 createSocket() Thu Dec  3 21:46:11 2026 cfg:SocketCfg[ip:127.0.0.1 iface:lo port:12345 is_udp:0 is_listening:0 needs_SO_timestamp:1]
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:52 poll() Thu Dec  3 21:46:11 2026 EPOLLIN listener_socket:5
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:80 poll() Thu Dec  3 21:46:11 2026 have_new_connection
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:91 poll() Thu Dec  3 21:46:11 2026 accepted socket:7
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:80 poll() Thu Dec  3 21:46:11 2026 have_new_connection
+Connecting TCPClient-[1] on ip:127.0.0.1 iface:lo port:12345
+/home/caiosa/cplusplus/chapter4/socket_utils.h:98 createSocket() Thu Dec  3 21:46:11 2026 cfg:SocketCfg[ip:127.0.0.1 iface:lo port:12345 is_udp:0 is_listening:0 needs_SO_timestamp:1]
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:52 poll() Thu Dec  3 21:46:11 2026 EPOLLIN listener_socket:5
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:80 poll() Thu Dec  3 21:46:11 2026 have_new_connection
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:91 poll() Thu Dec  3 21:46:11 2026 accepted socket:9
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:80 poll() Thu Dec  3 21:46:11 2026 have_new_connection
+Connecting TCPClient-[2] on ip:127.0.0.1 iface:lo port:12345
+/home/caiosa/cplusplus/chapter4/socket_utils.h:98 createSocket() Thu Dec  3 21:46:12 2026 cfg:SocketCfg[ip:127.0.0.1 iface:lo port:12345 is_udp:0 is_listening:0 needs_SO_timestamp:1]
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:52 poll() Thu Dec  3 21:46:12 2026 EPOLLIN listener_socket:5
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:80 poll() Thu Dec  3 21:46:12 2026 have_new_connection
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:91 poll() Thu Dec  3 21:46:12 2026 accepted socket:11
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:80 poll() Thu Dec  3 21:46:12 2026 have_new_connection
+Connecting TCPClient-[3] on ip:127.0.0.1 iface:lo port:12345
+/home/caiosa/cplusplus/chapter4/socket_utils.h:98 createSocket() Thu Dec  3 21:46:12 2026 cfg:SocketCfg[ip:127.0.0.1 iface:lo port:12345 is_udp:0 is_listening:0 needs_SO_timestamp:1]
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:52 poll() Thu Dec  3 21:46:12 2026 EPOLLIN listener_socket:5
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:80 poll() Thu Dec  3 21:46:12 2026 have_new_connection
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:91 poll() Thu Dec  3 21:46:12 2026 accepted socket:13
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:80 poll() Thu Dec  3 21:46:12 2026 have_new_connection
+Connecting TCPClient-[4] on ip:127.0.0.1 iface:lo port:12345
+/home/caiosa/cplusplus/chapter4/socket_utils.h:98 createSocket() Thu Dec  3 21:46:12 2026 cfg:SocketCfg[ip:127.0.0.1 iface:lo port:12345 is_udp:0 is_listening:0 needs_SO_timestamp:1]
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:52 poll() Thu Dec  3 21:46:12 2026 EPOLLIN listener_socket:5
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:80 poll() Thu Dec  3 21:46:12 2026 have_new_connection
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:91 poll() Thu Dec  3 21:46:12 2026 accepted socket:15
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:80 poll() Thu Dec  3 21:46:13 2026 have_new_connection
+Sending TCPClient-[0] CLIENT-[0] : Sending 0
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:13 2026 send socket:6 len:22
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:13 2026 EPOLLIN socket:7
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:13 2026 read socket:7 len:22 utime:1796352373617215790 ktime:1796352373113454000 diff:503761790
+TCPServer::defaultRecvCallback() socket:7 len:22 rx:1796352373113454000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:13 2026 send socket:7 len:45
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[1] CLIENT-[1] : Sending 1
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:13 2026 send socket:8 len:22
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:14 2026 EPOLLIN socket:9
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:14 2026 read socket:9 len:22 utime:1796352374118014666 ktime:1796352373617382000 diff:500632666
+TCPServer::defaultRecvCallback() socket:9 len:22 rx:1796352373617382000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:14 2026 send socket:9 len:45
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[2] CLIENT-[2] : Sending 2
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:14 2026 send socket:10 len:22
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:14 2026 EPOLLIN socket:11
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:14 2026 read socket:11 len:22 utime:1796352374618405828 ktime:1796352374118209000 diff:500196828
+TCPServer::defaultRecvCallback() socket:11 len:22 rx:1796352374118209000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:14 2026 send socket:11 len:45
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[3] CLIENT-[3] : Sending 3
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:14 2026 send socket:12 len:22
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:15 2026 EPOLLIN socket:13
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:15 2026 read socket:13 len:22 utime:1796352375118725704 ktime:1796352374618478000 diff:500247704
+TCPServer::defaultRecvCallback() socket:13 len:22 rx:1796352374618478000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:15 2026 send socket:13 len:45
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[4] CLIENT-[4] : Sending 4
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:15 2026 send socket:14 len:22
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:15 2026 EPOLLIN socket:15
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:15 2026 read socket:15 len:22 utime:1796352375619258255 ktime:1796352375118801000 diff:500457255
+TCPServer::defaultRecvCallback() socket:15 len:22 rx:1796352375118801000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:15 2026 send socket:15 len:45
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[0] CLIENT-[0] : Sending 100
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:15 2026 read socket:6 len:45 utime:1796352375619468302 ktime:1796352373617323000 diff:2002145302
+TCPSocket::defaultRecvCallback() socket:6 len:0 rx:1796352373617323000 msg:TCPServer received msg:CLIENT-[0] : Sending 0
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:15 2026 send socket:6 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:16 2026 EPOLLIN socket:7
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:16 2026 read socket:7 len:24 utime:1796352376120262634 ktime:1796352375619512000 diff:500750634
+TCPServer::defaultRecvCallback() socket:7 len:24 rx:1796352375619512000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:16 2026 send socket:7 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[1] CLIENT-[1] : Sending 101
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:16 2026 read socket:8 len:45 utime:1796352376120531390 ktime:1796352374118084000 diff:2002447390
+TCPSocket::defaultRecvCallback() socket:8 len:0 rx:1796352374118084000 msg:TCPServer received msg:CLIENT-[1] : Sending 1
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:16 2026 send socket:8 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:16 2026 EPOLLIN socket:9
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:16 2026 read socket:9 len:24 utime:1796352376621153969 ktime:1796352376120560000 diff:500593969
+TCPServer::defaultRecvCallback() socket:9 len:24 rx:1796352376120560000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:16 2026 send socket:9 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[2] CLIENT-[2] : Sending 102
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:16 2026 read socket:10 len:45 utime:1796352376621296966 ktime:1796352374618438000 diff:2002858966
+TCPSocket::defaultRecvCallback() socket:10 len:0 rx:1796352374618438000 msg:TCPServer received msg:CLIENT-[2] : Sending 2
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:16 2026 send socket:10 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:17 2026 EPOLLIN socket:11
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:17 2026 read socket:11 len:24 utime:1796352377121678164 ktime:1796352376621316000 diff:500362164
+TCPServer::defaultRecvCallback() socket:11 len:24 rx:1796352376621316000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:17 2026 send socket:11 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[3] CLIENT-[3] : Sending 103
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:17 2026 read socket:12 len:45 utime:1796352377121767798 ktime:1796352375118754000 diff:2003013798
+TCPSocket::defaultRecvCallback() socket:12 len:0 rx:1796352375118754000 msg:TCPServer received msg:CLIENT-[3] : Sending 3
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:17 2026 send socket:12 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:17 2026 EPOLLIN socket:13
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:17 2026 read socket:13 len:24 utime:1796352377622354873 ktime:1796352377121780000 diff:500574873
+TCPServer::defaultRecvCallback() socket:13 len:24 rx:1796352377121780000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:17 2026 send socket:13 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[4] CLIENT-[4] : Sending 104
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:17 2026 read socket:14 len:45 utime:1796352377622465949 ktime:1796352375619307000 diff:2003158949
+TCPSocket::defaultRecvCallback() socket:14 len:0 rx:1796352375619307000 msg:TCPServer received msg:CLIENT-[4] : Sending 4
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:17 2026 send socket:14 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:18 2026 EPOLLIN socket:15
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:18 2026 read socket:15 len:24 utime:1796352378122823582 ktime:1796352377622482000 diff:500341582
+TCPServer::defaultRecvCallback() socket:15 len:24 rx:1796352377622482000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:18 2026 send socket:15 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[0] CLIENT-[0] : Sending 200
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:18 2026 read socket:6 len:47 utime:1796352378122915561 ktime:1796352376120305000 diff:2002610561
+TCPSocket::defaultRecvCallback() socket:6 len:0 rx:1796352376120305000 msg:TCPServer received msg:CLIENT-[0] : Sending 100
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:18 2026 send socket:6 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:18 2026 EPOLLIN socket:7
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:18 2026 read socket:7 len:24 utime:1796352378623299573 ktime:1796352378122928000 diff:500371573
+TCPServer::defaultRecvCallback() socket:7 len:24 rx:1796352378122928000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:18 2026 send socket:7 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[1] CLIENT-[1] : Sending 201
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:18 2026 read socket:8 len:47 utime:1796352378623473219 ktime:1796352376621218000 diff:2002255219
+TCPSocket::defaultRecvCallback() socket:8 len:0 rx:1796352376621218000 msg:TCPServer received msg:CLIENT-[1] : Sending 101
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:18 2026 send socket:8 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:19 2026 EPOLLIN socket:9
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:19 2026 read socket:9 len:24 utime:1796352379123860350 ktime:1796352378623513000 diff:500347350
+TCPServer::defaultRecvCallback() socket:9 len:24 rx:1796352378623513000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:19 2026 send socket:9 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[2] CLIENT-[2] : Sending 202
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:19 2026 read socket:10 len:47 utime:1796352379124205269 ktime:1796352377121719000 diff:2002486269
+TCPSocket::defaultRecvCallback() socket:10 len:0 rx:1796352377121719000 msg:TCPServer received msg:CLIENT-[2] : Sending 102
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:19 2026 send socket:10 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:19 2026 EPOLLIN socket:11
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:19 2026 read socket:11 len:24 utime:1796352379624957140 ktime:1796352379124229000 diff:500728140
+TCPServer::defaultRecvCallback() socket:11 len:24 rx:1796352379124229000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:19 2026 send socket:11 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[3] CLIENT-[3] : Sending 203
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:19 2026 read socket:12 len:47 utime:1796352379625054829 ktime:1796352377622420000 diff:2002634829
+TCPSocket::defaultRecvCallback() socket:12 len:0 rx:1796352377622420000 msg:TCPServer received msg:CLIENT-[3] : Sending 103
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:19 2026 send socket:12 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:20 2026 EPOLLIN socket:13
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:20 2026 read socket:13 len:24 utime:1796352380125397257 ktime:1796352379625067000 diff:500330257
+TCPServer::defaultRecvCallback() socket:13 len:24 rx:1796352379625067000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:20 2026 send socket:13 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[4] CLIENT-[4] : Sending 204
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:20 2026 read socket:14 len:47 utime:1796352380125484866 ktime:1796352378122871000 diff:2002613866
+TCPSocket::defaultRecvCallback() socket:14 len:0 rx:1796352378122871000 msg:TCPServer received msg:CLIENT-[4] : Sending 104
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:20 2026 send socket:14 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:20 2026 EPOLLIN socket:15
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:20 2026 read socket:15 len:24 utime:1796352380626236853 ktime:1796352380125939000 diff:500297853
+TCPServer::defaultRecvCallback() socket:15 len:24 rx:1796352380125939000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:20 2026 send socket:15 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[0] CLIENT-[0] : Sending 300
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:20 2026 read socket:6 len:47 utime:1796352380626329953 ktime:1796352378623370000 diff:2002959953
+TCPSocket::defaultRecvCallback() socket:6 len:0 rx:1796352378623370000 msg:TCPServer received msg:CLIENT-[0] : Sending 200
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:20 2026 send socket:6 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:21 2026 EPOLLIN socket:7
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:21 2026 read socket:7 len:24 utime:1796352381126975469 ktime:1796352380626369000 diff:500606469
+TCPServer::defaultRecvCallback() socket:7 len:24 rx:1796352380626369000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:21 2026 send socket:7 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[1] CLIENT-[1] : Sending 301
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:21 2026 read socket:8 len:47 utime:1796352381127070333 ktime:1796352379123917000 diff:2003153333
+TCPSocket::defaultRecvCallback() socket:8 len:0 rx:1796352379123917000 msg:TCPServer received msg:CLIENT-[1] : Sending 201
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:21 2026 send socket:8 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:21 2026 EPOLLIN socket:9
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:21 2026 read socket:9 len:24 utime:1796352381627829197 ktime:1796352381127082000 diff:500747197
+TCPServer::defaultRecvCallback() socket:9 len:24 rx:1796352381127082000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:21 2026 send socket:9 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[2] CLIENT-[2] : Sending 302
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:21 2026 read socket:10 len:47 utime:1796352381628061488 ktime:1796352379625004000 diff:2003057488
+TCPSocket::defaultRecvCallback() socket:10 len:0 rx:1796352379625004000 msg:TCPServer received msg:CLIENT-[2] : Sending 202
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:21 2026 send socket:10 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:22 2026 EPOLLIN socket:11
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:22 2026 read socket:11 len:24 utime:1796352382128931544 ktime:1796352381628094000 diff:500837544
+TCPServer::defaultRecvCallback() socket:11 len:24 rx:1796352381628094000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:22 2026 send socket:11 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[3] CLIENT-[3] : Sending 303
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:22 2026 read socket:12 len:47 utime:1796352382129056616 ktime:1796352380125439000 diff:2003617616
+TCPSocket::defaultRecvCallback() socket:12 len:0 rx:1796352380125439000 msg:TCPServer received msg:CLIENT-[3] : Sending 203
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:22 2026 send socket:12 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:22 2026 EPOLLIN socket:13
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:22 2026 read socket:13 len:24 utime:1796352382629532913 ktime:1796352382129078000 diff:500454913
+TCPServer::defaultRecvCallback() socket:13 len:24 rx:1796352382129078000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:22 2026 send socket:13 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[4] CLIENT-[4] : Sending 304
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:22 2026 read socket:14 len:47 utime:1796352382629630763 ktime:1796352380626283000 diff:2003347763
+TCPSocket::defaultRecvCallback() socket:14 len:0 rx:1796352380626283000 msg:TCPServer received msg:CLIENT-[4] : Sending 204
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:22 2026 send socket:14 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:23 2026 EPOLLIN socket:15
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:23 2026 read socket:15 len:24 utime:1796352383130307704 ktime:1796352382629645000 diff:500662704
+TCPServer::defaultRecvCallback() socket:15 len:24 rx:1796352382629645000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:23 2026 send socket:15 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[0] CLIENT-[0] : Sending 400
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:23 2026 read socket:6 len:47 utime:1796352383130396897 ktime:1796352381127018000 diff:2003378897
+TCPSocket::defaultRecvCallback() socket:6 len:0 rx:1796352381127018000 msg:TCPServer received msg:CLIENT-[0] : Sending 300
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:23 2026 send socket:6 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:23 2026 EPOLLIN socket:7
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:23 2026 read socket:7 len:24 utime:1796352383630743191 ktime:1796352383130412000 diff:500331191
+TCPServer::defaultRecvCallback() socket:7 len:24 rx:1796352383130412000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:23 2026 send socket:7 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[1] CLIENT-[1] : Sending 401
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:23 2026 read socket:8 len:47 utime:1796352383630849998 ktime:1796352381627947000 diff:2002902998
+TCPSocket::defaultRecvCallback() socket:8 len:0 rx:1796352381627947000 msg:TCPServer received msg:CLIENT-[1] : Sending 301
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:23 2026 send socket:8 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:24 2026 EPOLLIN socket:9
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:24 2026 read socket:9 len:24 utime:1796352384131275868 ktime:1796352383630873000 diff:500402868
+TCPServer::defaultRecvCallback() socket:9 len:24 rx:1796352383630873000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:24 2026 send socket:9 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[2] CLIENT-[2] : Sending 402
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:24 2026 read socket:10 len:47 utime:1796352384131465686 ktime:1796352382128987000 diff:2002478686
+TCPSocket::defaultRecvCallback() socket:10 len:0 rx:1796352382128987000 msg:TCPServer received msg:CLIENT-[2] : Sending 302
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:24 2026 send socket:10 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:24 2026 EPOLLIN socket:11
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:24 2026 read socket:11 len:24 utime:1796352384631924690 ktime:1796352384131498000 diff:500426690
+TCPServer::defaultRecvCallback() socket:11 len:24 rx:1796352384131498000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:24 2026 send socket:11 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[3] CLIENT-[3] : Sending 403
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:24 2026 read socket:12 len:47 utime:1796352384632024072 ktime:1796352382629578000 diff:2002446072
+TCPSocket::defaultRecvCallback() socket:12 len:0 rx:1796352382629578000 msg:TCPServer received msg:CLIENT-[3] : Sending 303
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:24 2026 send socket:12 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:25 2026 EPOLLIN socket:13
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:25 2026 read socket:13 len:24 utime:1796352385132299290 ktime:1796352384632037000 diff:500262290
+TCPServer::defaultRecvCallback() socket:13 len:24 rx:1796352384632037000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:25 2026 send socket:13 len:47
+TCPServer::defaultRecvFinishedCallback()
+Sending TCPClient-[4] CLIENT-[4] : Sending 404
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:25 2026 read socket:14 len:47 utime:1796352385132393903 ktime:1796352383130352000 diff:2002041903
+TCPSocket::defaultRecvCallback() socket:14 len:0 rx:1796352383130352000 msg:TCPServer received msg:CLIENT-[4] : Sending 304
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:25 2026 send socket:14 len:24
+/home/caiosa/cplusplus/chapter4/tcp_server.cpp:57 poll() Thu Dec  3 21:46:25 2026 EPOLLIN socket:15
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:45 sendAndRecv() Thu Dec  3 21:46:25 2026 read socket:15 len:24 utime:1796352385633271572 ktime:1796352385132411000 diff:500860572
+TCPServer::defaultRecvCallback() socket:15 len:24 rx:1796352385132411000
+/home/caiosa/cplusplus/chapter4/tcp_socket.cpp:54 sendAndRecv() Thu Dec  3 21:46:25 2026 send socket:15 len:47
+TCPServer::defaultRecvFinishedCallback()

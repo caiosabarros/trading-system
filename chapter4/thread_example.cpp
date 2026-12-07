@@ -18,10 +18,11 @@ auto dummyFn(int a, int b, bool sleep) {
 int main(int, char **) {
 	using namespace Common;
 
-	auto t1 = createAndStartThread(-1, "dummy1", dummyFn, 12, 60, false);
-	auto t2 = createAndStartThread(1, "dummy2", dummyFn, 13, 40, false);
+	auto t1 = createAndStartThread(-1, "dummy1", dummyFn, 12, 60, false); // unpinned thread, as -1 < 0
+	auto t2 = createAndStartThread(1, "dummy2", dummyFn, 13, 40, false); // pinned thread
 
 	std::cout << "main waiting" << std::endl;
+	// main thread waits for them to FINISH (->join), not to start.
 	t1->join();
 	t2->join();
 	std::cout << "main exiting" << std::endl;

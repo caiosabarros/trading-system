@@ -10,7 +10,7 @@ set(CMAKE_VERBOSE_MAKEFILE on)
 
 # everytime I create a new .cpp file, I must add it here,
 # as the cmake configuration is done only once.
-file(GLOB SOURCES "test.cpp" "threads.cpp" "thread_example.cpp mem_pool_example.cpp lf_queue_example.cpp")
+file(GLOB SOURCES "test.cpp" "threads.cpp" "thread_example.cpp" "mem_pool_example.cpp" "lf_queue_example.cpp" "logging_example.cpp" "socket_example.cpp" "tcp_socket.cpp" "tcp_server.cpp")
 
 include_directories(${PROJECT_SOURCE_DIR})
 
@@ -29,12 +29,19 @@ list(APPEND LIBS pthread)
 # have different executables used in this chapter ready to be 
 # built
 
-# build this runnable executable out of this .cpp file
+# build this runnable executable out of this .cpp file - they all must have a main() fn
 add_executable(thread_example thread_example.cpp)
 add_executable(mem_pool_example mem_pool_example.cpp)
 add_executable(lf_queue_example lf_queue_example.cpp)
+add_executable(logging_example logging_example.cpp)
+add_executable(socket_example socket_example.cpp)
 # when finding the code this exec depends on, go to the LIBS variable
 target_link_libraries(thread_example PUBLIC ${LIBS})
 
 add_executable(threads threads.cpp)
 target_link_libraries(threads PUBLIC ${LIBS})
+
+target_link_libraries(mem_pool_example PUBLIC ${LIBS})
+target_link_libraries(lf_queue_example PUBLIC ${LIBS})
+target_link_libraries(logging_example PUBLIC ${LIBS})
+target_link_libraries(socket_example PUBLIC ${LIBS})
