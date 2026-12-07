@@ -1,5 +1,9 @@
 # Exhange Side
 
+This is the exchange's side architecture, not our side.
+
+<img width="875" height="311" alt="TRADING EXCHANGE" src="https://github.com/user-attachments/assets/ceaa1f32-f559-4e64-b125-875392fd4a4a" />
+
 ## Order Book
 
 Two things to note here as far as order modification is concerned are as follows:
@@ -28,8 +32,13 @@ The matching engine needs to generate a response for order requests and send the
 We need to maintain the bids and asks in the correct sorted order on both sides to facilitate efficient matching when aggressive orders come in. We need to be able to efficiently insert and remove orders from the price levels to support operations such as adding, modifying, and deleting orders based on client requests.
 
 ### Order Gateway Server
+
 The matching engine needs to generate a response for order requests and send them back to the order gateway server. Additionally, it also needs to inform the order gateway server about executions that happen on the participant’s orders so that they can be informed about the trades. 
 So, it needs a bi-directional queue, or one queue from the order gateway server to the matching engine and another queue from the matching engine to the order gateway server.
+
+<img width="934" height="447" alt="ORDER_GATEWAY_sERVER" src="https://github.com/user-attachments/assets/5b85d728-b906-4faa-b882-8624c7f20a92" />
+
+
 The order gateway infrastructure relies on TCP because it needs a reliable method of communicating with the clients, and packet drops here are difficult to handle gracefully without TCP.
 Intuitively, it should be clear that it would be a major headache if clients were not sure that their orders reached the exchange or if clients weren’t sure they received immediate notifications when their orders are updated or matched.
 To receive and process public market data, a participant does not need to have any orders in the order book. But to receive private order gateway notifications the participant must have orders in the book, otherwise, there is nothing for the exchange to notify the client privately about.
@@ -47,6 +56,8 @@ It also has an encoder-decoder compoenent reponsible for translating between the
 For this book’s purposes, we will have a simple exchange order messaging protocol that uses packed binary structures and has additional information on top of the format the exchange matching engine uses.
 
 ### Market Data Publisher
+
+<img width="816" height="413" alt="MARKET_DATA_PUBLISHER" src="https://github.com/user-attachments/assets/686f953f-4790-4afe-a4b2-b28e1f16c437" />
 
 Another communication channel is when the matching engine generates and sends market data updates to reflect the updated state of the limit order book for the public market data publisher component.
 The market data network level protocol can be TCP or UDP but generally, the preferred protocol in practice is UDP. 
@@ -107,7 +118,14 @@ Typically, under normal operating conditions, it is expected that market partici
 
 # Client Side
 
+This is our side!
+
+<img width="1256" height="452" alt="TRADING CLIENT" src="https://github.com/user-attachments/assets/ca3b82dd-29c1-43e4-a031-8d1a694422e3" />
+
 ## Market Data Consumer
+
+<img width="1203" height="753" alt="DATA_CONSUMER" src="https://github.com/user-attachments/assets/a0ef9100-9847-4c92-a12e-3d11ad0833f8" />
+
 Subscribes to, consumes, and decodes the public market data published by the exchange.
 It is responsible for subscribing to and consuming the multicast network traffic that the exchange publishes, decoding and normalizing the market data it reads from the exchange protocol to an internal format, and implementing packet drop-related synchronization mechanisms.
 Typically, in the interest of load balancing, the exchange groups different trading instruments on different multicast stream addresses. This lets clients choose a subset of all the data that the exchange is publishing, depending on the trading instrument and products that the client is interested in. 
@@ -147,14 +165,16 @@ This component translates the data from the exchange feed format to the internal
 This is usually a subset of the fields that the exchange provides and is often normalized across different trading exchanges to make the trading strategy framework independent of exchange-specific details. 
 (Book) For our market data consumer infrastructure, we will keep this component quite simple since we will be using a packed binary structure, but as mentioned before, in practice, this can be a much more complicated format such as FAST.
 
-
 ## Trading Engine
 
 Where intelligence lies.
 
+<img width="1256" height="452" alt="TRADING CLIENT" src="https://github.com/user-attachments/assets/6a58f230-41ef-4281-84df-ceea4bd303e3" />
+
+
 (Book) "We will assume the market participants only send limit orders and specify the side of the order, quantity, and price. Limit orders are orders that can only execute at a price that is at, or better than, the price specified by the market participant."
 
- In our trading infrastructure, we will implement a few basic risk metrics, such as position, total loss, and messaging rates for order requests.It is the system that:
+In our trading infrastructure, we will implement a few basic risk metrics, such as position, total loss, and messaging rates for order requests.It is the system that:
 1. Processes normalized market data updates
 2. Builds a view into the market conditions
 3. Computes trading analytics to find trading opportunities
@@ -251,7 +271,7 @@ Roles:
 1. It tracks the different risk metrics discussed in the section below.
 2. It needs to notify the trading strategy about events where risk limits are breached so that the trading strategy can reduce risk and/or shut down safely. 
 
-(Picture)
+<img width="1004" height="600" alt="RISKS" src="https://github.com/user-attachments/assets/60349879-302b-48e7-8afa-d780995fece8" />
 
 | Risk Type | Definition | Example |
 |---|---|---|
@@ -280,6 +300,8 @@ Rate risk management (orders, trades and losses): These are implemented by eithe
 Connection: It is a TCP client that connects to the exchange’s order gateway server. 
 Decoder of Exchange Client Orders Specific Messages: The other task that this component performs is receiving updates from the exchange on this TCP connection, decoding the messages received from the exchange order messaging protocol into a normalized internal format for use by the rest of the system. 
 Encoder of Trading Engine Specific Orders: Finally, the order gateway client component is also responsible for taking the order actions requested by the trading framework and encoding them in the order messaging format that the exchange understands and sending it through to the exchange.
+
+<img width="804" height="456" alt="GATEWAY_CLIENT" src="https://github.com/user-attachments/assets/fea7e210-b3b7-4b5c-a45b-25dd4c53fb13" />
 
 Must always maintain a reliable TCP connection to the exchange (for both outgoing and incoming order messages).
 In addition to the reliability mechanisms implemented by the TCP networking protocol itself, there usually exists an application-level reliability mechanism implemented by the exchange and the participants. 
