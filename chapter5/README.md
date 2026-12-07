@@ -100,6 +100,11 @@ This is important because the downstream market data consumer clients can use th
 Another thing to understand is that the low-latency criteria that apply to the other components in our system do not apply here since this is a delayed and sub-sampled stream of information anyway.
 Simplification: For our snapshot synthesizer component, we will also use the UDP protocol to keep it simple, but in practice, this is often a combination of TCP and UDP protocols.
 
+Usually, the exchange market data streams are broken down into two major groups – snapshot streams and incremental streams. 
+The incremental market data stream assumes that the market participant already has the correct view of the limit order book maintained by the matching engine, and this stream only publishes incremental updates to the previous state of the order book.
+This means that this stream is much lower in bandwidth requirements since it publishes only incremental updates to the book. 
+Typically, under normal operating conditions, it is expected that market participants only be subscribed to the incremental streams to maintain the correct state of the order book.
+
 # Client Side
 
 ## Market Data Consumer
@@ -110,12 +115,69 @@ Typically, this involves the clients joining the correct multicast streams, the 
 The next thing the market data consumer needs to do is convert from the exchange market data protocol into an internal format that the rest of the components in the participant’s system use.
 Depending on the exchange market data protocol, this part of the component can vary in complexity and performance latencies. The fastest protocols are the ones where minimal decoding is required, such as EOBI and SBE, which are just binary-packed structures.
 What this means is that the market data format is such that decoding the stream just involves reinterpreting the byte stream as the binary-packed structure we expect to find in the stream and is as fast as it gets. More complicated protocols such as FAST generally take longer to decode and normalize.
+To make sure that market participants see market data packets in the correct order, as well as detect packet drops when they occur, typically, there are packet-level and instrument-level sequence numbers that the participants should check.
+Another thing that needs to be designed, both on the exchange market data publisher and the participants’ market data consumers, is a mechanism to recover from such packet drops. Hence, the client’s trading system needs to perform some synchronization to get the current and complete state of the limit order book.
+Usually, the exchange market data streams are broken down into two major groups – snapshot streams and incremental streams. 
+The incremental market data stream assumes that the market participant already has the correct view of the limit order book maintained by the matching engine, and this stream only publishes incremental updates to the previous state of the order book. 
+This means that this stream is much lower in bandwidth requirements since it publishes only incremental updates to the book. 
+Typically, under normal operating conditions, it is expected that market participants only be subscribed to the incremental streams to maintain the correct state of the order book.
+**Incremental Data Streams**: If the client drops a packet from this stream, then the state of the order book that they maintain might be inconsistent with what the matching engine has. The mechanism to handle this failure is to clear or reset the order book that the participant maintains. 
+Then it needs to subscribe to the snapshot stream, which contains data for the full state of the entire order book (instead of only incremental updates) to synchronize to the correct state of the book once again. 
+The protocol here is to clear the book, start queuing up incremental updates received from the incremental stream and wait to build the full state of the order book, and then apply the incremental updates to that full order book to finish the synchronization. 
+**Snapshot Data Streams**: As we mentioned before, the snapshot market data stream contains data that can be used to build the full order book from a completely empty state. 
+Usually, this stream just contains a thorough list of Order Add messages corresponding to every single passive order that exists in the order book. The exchange usually throttles how often this list is updated and published
+This is because, since this stream contains information about all the orders in the order book for every single trading instrument, it can become quite bandwidth-heavy.
+Additionally, since packet drops are an exceedingly rare occurrence and participants do not mind waiting a few seconds when they first start up to grab the correct state of the order book, the throttling does not usually have a large negative impact.
+
+The Market Data Consumer is formed by two main components: 
+1. Snapshot and incremental stream synchronizer
+2. Market data protocol decoder
+
+1. Snapshot and incremental stream synchronizer
+The market data consumer needs to have a subcomponent that can be used to subscribe to the snapshot stream in addition to being subscribed to the incremental stream.
+When a client drops a market data packet from the incremental stream, it does not have the correct view of the limit order book.
+In such a scenario, the correct recovery/synchronization procedure is to clear the limit order book, subscribe to the snapshot stream, and wait till a full snapshot of the order book is received. 
+Additionally, the updates that continue to come in over the incremental market data stream need to be queued up. 
+Once the full snapshot is received and all incremental updates starting from the sequence number of the last update in the snapshot are also queued up and available, we are done. 
+At this point, the limit order book is reconstructed from the snapshot stream, and all queued-up incremental updates are applied to this book to synchronize/catch up with the exchange.
+At this point, the consumer can stop consuming data from the snapshot stream and leave the snapshot stream, and only consume data from the incremental stream.
+
+2. Market data protocol decoder
+This component translates the data from the exchange feed format to the internal format of the trading strategy framework.
+This is usually a subset of the fields that the exchange provides and is often normalized across different trading exchanges to make the trading strategy framework independent of exchange-specific details. 
+(Book) For our market data consumer infrastructure, we will keep this component quite simple since we will be using a packed binary structure, but as mentioned before, in practice, this can be a much more complicated format such as FAST.
+
 
 ## Trading Engine
 
 The book assumes the following:
 - "We will assume the market participants only send limit orders and specify the side of the order, quantity, and price. Limit orders are orders that can only execute at a price that is at, or better than, the price specified by the market participant."
 - 
+
+## Order Gateway Client
+Connection: It is a TCP client that connects to the exchange’s order gateway server. 
+Decoder of Exchange Client Orders Specific Messages: The other task that this component performs is receiving updates from the exchange on this TCP connection, decoding the messages received from the exchange order messaging protocol into a normalized internal format for use by the rest of the system. 
+Encoder of Trading Engine Specific Orders: Finally, the order gateway client component is also responsible for taking the order actions requested by the trading framework and encoding them in the order messaging format that the exchange understands and sending it through to the exchange.
+
+Must always maintain a reliable TCP connection to the exchange (for both outgoing and incoming order messages).
+In addition to the reliability mechanisms implemented by the TCP networking protocol itself, there usually exists an application-level reliability mechanism implemented by the exchange and the participants. 
+This application-level reliability mechanism usually consists of strictly incrementing sequence numbers on the messages sent from exchange to client and from client to exchange.
+Additionally, there can be heart-beating mechanisms in place, which are simply messages sent from exchange to client and client to exchange to check whether a connection is still active during periods of low activity.
+Additionally, there are mechanisms to authenticate and identify clients when they first connect, and this is usually implemented as a handshake mechanism with user identification and password, and so on. 
+There can be additional administrative messages, such as the logon authentication message, and it depends on the exchange and can have a wide range of purposes.
+
+There are two simple components that make up the order gateway client inside the market participant’s trading system:
+1. TCP connection manager
+2. Order gateway protocol encoder and decoder
+
+1. TCP connection manager:
+The order gateway client in a market participant’s trading system oversees connecting to the exchange order gateway server and managing that connection. 
+**IN PRACTICE**, a single participant will have multiple connections to the exchange for load balancing, redundancy, and latency reasons. 
+
+2. Order gateway protocol encoder and decoder:
+The order messaging format encoder and decoder translate order requests from the internal format that the trading strategy uses to the exchange format and translate order responses and execution notifications from the exchange to an internal format for the strategy framework.
+(Book) This component can vary in complexity depending on the exchange format, but for our trading system, we will keep the encoding and decoding complexity low by using a binary-packed structure.
+
 
 # Architecture
 - In our system, the matching engine, the market data publisher, and the order gateway server will be independent threads. This is intentional so that each one of these components can operate independently, and during periods of bursts in market activity, the entire system can achieve maximum throughput. Also, there are other tasks that each component needs to perform – for example, the order gateway server must maintain connectivity with all market participants, even when the matching engine is busy. Similarly, let us assume the market data publisher is busy sending out market data on the network; we do not want the matching engine or the order gateway server to slow down. We already saw how to create threads, set affinity on them, and assign tasks for them to do in the previous chapter, Building the C++ Building Blocks for Low-Latency Applications, in the C++ threading for multi-threaded low-latency applications section.
