@@ -48,6 +48,8 @@ This is our side!
 
 <img width="1256" height="452" alt="TRADING CLIENT" src="https://github.com/user-attachments/assets/ca3b82dd-29c1-43e4-a031-8d1a694422e3" />
 
+The rest of the document goes into each one of these. Each section contains not only how the book will do it - which is instructive, but also how the industry does it.
+
 ### Project architecture at a glance
 
 The market data and order gateway clients are independent of the trading engine. Both translate provider-specific messages into or out of a normalized internal format. A market data provider does not have to be the same as the execution provider.
