@@ -166,9 +166,7 @@ This diagram describes the proposed logical components, not a fixed thread layou
 
 ### Market Data Consumer
 
-<img width="1203" height="753" alt="DATA_CONSUMER" src="https://github.com/user-attachments/assets/a0ef9100-9847-4c92-a12e-3d11ad0833f8" />
-
-> **Production approach:** Use provider-specific adapters for live and historical market data. Normalize market state changes, instrument updates, trades, quotes, order updates, and market statistics into internal events. Use the provider’s documented transport and message format; UDP multicast, TCP, and WebSocket feeds do not all provide the same data or recovery mechanisms. A full order book is only possible when the feed provides the required depth and updates.
+**Production approach:** Use provider-specific adapters for live and historical market data. Normalize market state changes, instrument updates, trades, quotes, order updates, and market statistics into internal events. Use the provider’s documented transport and message format; UDP multicast, TCP, and WebSocket feeds do not all provide the same data or recovery mechanisms. A full order book is only possible when the feed provides the required depth and updates.
 
 Subscribes to, consumes, and decodes the public market data published by the exchange.
 It is responsible for subscribing to and consuming the multicast network traffic that the exchange publishes, decoding and normalizing the market data it reads from the exchange protocol to an internal format, and implementing packet drop-related synchronization mechanisms.
@@ -610,6 +608,8 @@ These are the different kinds of messages the *Market Data Publisher* shares:
 | **Order Delete** | Notifies participants that an existing order was removed from the order book. | An order was cancelled or fully executed. |
 | **Trade Messages** | Notifies participants that a transaction occurred between buyers and sellers. | 50 shares traded at $12.00. |
 | **Market Statistics** | Communicates aggregated information about an instrument's trading activity. | Trading volume, opening price, daily high and low, open interest. |
+
+<img width="1203" height="753" alt="DATA_CONSUMER" src="https://github.com/user-attachments/assets/a0ef9100-9847-4c92-a12e-3d11ad0833f8" />
 
 **The fundamental distinction:**
 
