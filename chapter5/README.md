@@ -100,6 +100,11 @@ This is important because the downstream market data consumer clients can use th
 Another thing to understand is that the low-latency criteria that apply to the other components in our system do not apply here since this is a delayed and sub-sampled stream of information anyway.
 Simplification: For our snapshot synthesizer component, we will also use the UDP protocol to keep it simple, but in practice, this is often a combination of TCP and UDP protocols.
 
+Usually, the exchange market data streams are broken down into two major groups – snapshot streams and incremental streams. 
+The incremental market data stream assumes that the market participant already has the correct view of the limit order book maintained by the matching engine, and this stream only publishes incremental updates to the previous state of the order book.
+This means that this stream is much lower in bandwidth requirements since it publishes only incremental updates to the book. 
+Typically, under normal operating conditions, it is expected that market participants only be subscribed to the incremental streams to maintain the correct state of the order book.
+
 # Client Side
 
 ## Market Data Consumer
@@ -110,12 +115,191 @@ Typically, this involves the clients joining the correct multicast streams, the 
 The next thing the market data consumer needs to do is convert from the exchange market data protocol into an internal format that the rest of the components in the participant’s system use.
 Depending on the exchange market data protocol, this part of the component can vary in complexity and performance latencies. The fastest protocols are the ones where minimal decoding is required, such as EOBI and SBE, which are just binary-packed structures.
 What this means is that the market data format is such that decoding the stream just involves reinterpreting the byte stream as the binary-packed structure we expect to find in the stream and is as fast as it gets. More complicated protocols such as FAST generally take longer to decode and normalize.
+To make sure that market participants see market data packets in the correct order, as well as detect packet drops when they occur, typically, there are packet-level and instrument-level sequence numbers that the participants should check.
+Another thing that needs to be designed, both on the exchange market data publisher and the participants’ market data consumers, is a mechanism to recover from such packet drops. Hence, the client’s trading system needs to perform some synchronization to get the current and complete state of the limit order book.
+Usually, the exchange market data streams are broken down into two major groups – snapshot streams and incremental streams. 
+The incremental market data stream assumes that the market participant already has the correct view of the limit order book maintained by the matching engine, and this stream only publishes incremental updates to the previous state of the order book. 
+This means that this stream is much lower in bandwidth requirements since it publishes only incremental updates to the book. 
+Typically, under normal operating conditions, it is expected that market participants only be subscribed to the incremental streams to maintain the correct state of the order book.
+**Incremental Data Streams**: If the client drops a packet from this stream, then the state of the order book that they maintain might be inconsistent with what the matching engine has. The mechanism to handle this failure is to clear or reset the order book that the participant maintains. 
+Then it needs to subscribe to the snapshot stream, which contains data for the full state of the entire order book (instead of only incremental updates) to synchronize to the correct state of the book once again. 
+The protocol here is to clear the book, start queuing up incremental updates received from the incremental stream and wait to build the full state of the order book, and then apply the incremental updates to that full order book to finish the synchronization. 
+**Snapshot Data Streams**: As we mentioned before, the snapshot market data stream contains data that can be used to build the full order book from a completely empty state. 
+Usually, this stream just contains a thorough list of Order Add messages corresponding to every single passive order that exists in the order book. The exchange usually throttles how often this list is updated and published
+This is because, since this stream contains information about all the orders in the order book for every single trading instrument, it can become quite bandwidth-heavy.
+Additionally, since packet drops are an exceedingly rare occurrence and participants do not mind waiting a few seconds when they first start up to grab the correct state of the order book, the throttling does not usually have a large negative impact.
+
+The Market Data Consumer is formed by two main components: 
+1. Snapshot and incremental stream synchronizer
+2. Market data protocol decoder
+
+1. Snapshot and incremental stream synchronizer
+The market data consumer needs to have a subcomponent that can be used to subscribe to the snapshot stream in addition to being subscribed to the incremental stream.
+When a client drops a market data packet from the incremental stream, it does not have the correct view of the limit order book.
+In such a scenario, the correct recovery/synchronization procedure is to clear the limit order book, subscribe to the snapshot stream, and wait till a full snapshot of the order book is received. 
+Additionally, the updates that continue to come in over the incremental market data stream need to be queued up. 
+Once the full snapshot is received and all incremental updates starting from the sequence number of the last update in the snapshot are also queued up and available, we are done. 
+At this point, the limit order book is reconstructed from the snapshot stream, and all queued-up incremental updates are applied to this book to synchronize/catch up with the exchange.
+At this point, the consumer can stop consuming data from the snapshot stream and leave the snapshot stream, and only consume data from the incremental stream.
+
+2. Market data protocol decoder
+This component translates the data from the exchange feed format to the internal format of the trading strategy framework.
+This is usually a subset of the fields that the exchange provides and is often normalized across different trading exchanges to make the trading strategy framework independent of exchange-specific details. 
+(Book) For our market data consumer infrastructure, we will keep this component quite simple since we will be using a packed binary structure, but as mentioned before, in practice, this can be a much more complicated format such as FAST.
+
 
 ## Trading Engine
 
-The book assumes the following:
-- "We will assume the market participants only send limit orders and specify the side of the order, quantity, and price. Limit orders are orders that can only execute at a price that is at, or better than, the price specified by the market participant."
-- 
+Where intelligence lies.
+
+(Book) "We will assume the market participants only send limit orders and specify the side of the order, quantity, and price. Limit orders are orders that can only execute at a price that is at, or better than, the price specified by the market participant."
+
+ In our trading infrastructure, we will implement a few basic risk metrics, such as position, total loss, and messaging rates for order requests.It is the system that:
+1. Processes normalized market data updates
+2. Builds a view into the market conditions
+3. Computes trading analytics to find trading opportunities
+4. Execute trades
+
+Note that it is not strictly necessary that the client must build the entire order book, especially if the trading strategies do not require information that is that granular.
+(Book) we will build a full order book in our trading framework, but we just wanted to point out that it is not strictly necessary in all cases.
+
+Examples of when building the whole order book is not necessary:
+- A simple example of such a case would be strategies that only care about knowing the prices and/or quantity of the most aggressively priced orders – that is, the highest bid price and lowest offer price (known as Top Of Book (TOB) or Best Bid and Offer (BBO))
+- Another example would be strategies that only rely on trade prices to make decisions and do not require a view into the full order book.
+
+Hidden information:
+One thing to reiterate here is that the order book that the client builds is slightly different from the one that the exchange maintains because the client does not usually know which order belongs to which market participant.
+Additionally, depending on the exchange, a few more pieces of information might be hidden from the market participants, such as which orders are icebergs, which new orders are stop orders, self-match-prevention considerations, and so on.
+| Concept | Definition | Example |
+|---|---|---|
+| **Iceberg Order** | An order that displays only a portion of its total quantity to the market. | Sell 10,000 shares while displaying only 500. |
+| **Stop Order** | An order that remains dormant until a specified trigger price is reached. | A sell order activates when the stock trades at $95. |
+| **Self-Match Prevention (SMP)** | A mechanism that prevents a market participant's own buy and sell orders from matching against each other. | The matching engine prevents Client A's buy order from executing against Client A's sell order. |
+
+(Book) For the purposes of this book, we will ignore and not implement such special functionality. 
+
+**IMPORTANT**: Another thing to understand is that the book that the trading participants have is a slightly delayed version of the order book that the matching engine has.
+This is because there is some latency between the matching engine updating its order book to the trading client getting the market updates corresponding to the changes and updating their book.
+
+#### Trading Engine Features
+
+Trading strategies need to implement various trading signals and intelligence on top of the prices, liquidity, trade transactions, and order book published by the exchange.
+It can be a combination of technical analysis style indicators, statistical predictive signals and models, and market microstructure-related statistical edges.
+(Book) Discussion of various kinds of trading signals and predictive analysis is outside the scope of this book
+(Book) We will build a minimal feature engine for our trading strategies, but we reiterate here that feature engines can get quite sophisticated and complicated depending on the strategy’s complexity.
+The component inside the trading system that constructs and wires together a collection of such predictive signals is often referred to as a feature/signal/indicator engine.
+
+### Execution System
+The subcomponent in the trading infrastructure responsible for sending, modifying, and canceling orders – basically, managing a strategy’s orders at the exchange – is called the execution system. 
+The ability to react quickly to market data and order responses coming from the exchange and send out order requests as quickly as possible is extremely important. 
+A large part of a high-frequency trading system’s profitability and sustainability depends on achieving the lowest possible latencies in the execution systems.
+
+(Picture of the Trading System)
+
+### Limit Order Book
+
+The limit order book in the trading strategy framework is similar to the one that the exchange matching engine builds.
+The requirement to support efficient insertion, modification, and deletion of orders into this book still applies here. 
+The other goal here is to also make this order book accessible for use cases that the feature engine and trading strategy components require.
+
+In practice:
+There can be various use cases; 
+One example is being able to synthesize a BBO or TOB quickly and efficiently for components that only need the best prices and quantities. 
+Another example would be the ability to track the strategy’s own orders in the limit order book to find where they are in the FIFO queue at a price level. 
+Yet another example would be the ability to detect executions on a strategy’s orders from the public market data feed, which can be a big boost during times when the private order feed is lagging behind the public market data feed. 
+In practice, these details are extremely important since the advantage one gains from detecting executions from both the order responses and market data can be tens, hundreds, or even thousands of microseconds in latency. 
+(Book) Implementing these details in the trading strategies we build in this book is out of the scope of what we can cover. Here, we will use the lock-free queue.
+
+### Feature Engine
+
+(Book) Our feature engine will only support a single feature computed from the data available from our order book, and this single feature will be used to drive our trading strategies.
+This feature will be updated when there are substantial changes to the order book in terms of price or liquidity and as trades occur in the market.
+When the feature is updated, the trading strategy can use the new feature value to re-evaluate its position, live orders, and so on to make a trading decision.
+
+### Trading Strategy
+
+The trading decisions depend on the trading algorithm itself, the feature values from the feature engine, the state of the order book, the prices and FIFO position of the strategy’s orders in the order book, risk evaluations from the risk manager, the state of the live orders from the order manager, and so on.
+This is where most of the complexity of the trading strategy framework resides because it needs to handle a lot of different conditions and execute the orders safely and profitably.
+(Book) we will build two distinct kinds of basic trading algorithms – market-making and market-taking.
+1. Market-making:
+Market-making strategies have passive orders in the book and rely on other market participants crossing the spread to trade against us.
+2. Market-taking:
+Market-taking are the strategies that cross the spread and send aggressive orders to take out passive liquidity.
+
+### Order Manager
+
+Laymen definition: In some sense, the order manager is like the limit order book, except it manages a tiny subset of the orders that belong to the strategy.
+Formal definition: The order manager component is an abstraction that hides the lower-level details of sending order requests, managing the states of active orders, handling in-flight conditions for these orders, handling responses from the exchange, handling scenarios around partial and full executions of orders, and managing positions.
+Implementation: The order manager also builds and maintains a couple of different data structures to track the state of the strategy’s orders. 
+Order manages needs to handle scenarios like in-flight conditions, efficiently.
+
+In-flight condition example: 
+Scenario where the client tries to cancel an active order and sends a cancel request to the exchange. But while this cancel request is in-flight to the exchange, the matching engine at the exchange executes the order because an aggressor that would match this order shows up. Then, by the time the cancel request finally reaches the matching engine, the order is already executed and removed from the limit order book at the exchange, resulting in a cancel reject for this request.
+
+(Book) we will build an order manager that can be used to manage passive and aggressive orders and can handle all these different conditions.
+
+### Risk Manager
+
+Technically speaking, in practice, there are multiple layers of risk management systems in a modern electronic trading ecosystem.
+
+In practice, there are risk management systems in:
+1. the client’s trading strategy framework, 
+2. order gateway clients in the market participant’s system, 
+3. and backend systems at the clearing broker’s end.
+
+Roles:
+1. It tracks the different risk metrics discussed in the section below.
+2. It needs to notify the trading strategy about events where risk limits are breached so that the trading strategy can reduce risk and/or shut down safely. 
+
+(Picture)
+
+| Risk Type | Definition | Example |
+|---|---|---|
+| **Order Quantity Risk** | Limits the maximum quantity per order to prevent accidental oversized orders (fat-finger errors). | Reject an order for 100,000 shares when the maximum allowed is 1,000. |
+| **Realized Position Risk** | Limits the actual position held in an instrument, excluding outstanding orders. | Prevent a strategy from holding more than 5,000 shares of AAPL. |
+| **Worst-Case Position Risk** | Limits potential exposure by considering the current position and outstanding orders that could increase it. | Holding 1,000 shares with outstanding buy orders for 3,000 shares creates a potential position of 4,000 shares. |
+| **Realized and Unrealized Loss Risk** | Limits losses from both completed trades and open positions marked to current market prices. | $2,000 in realized losses plus $3,000 in unrealized losses triggers a $5,000 loss limit. |
+| **Traded Volume Risk** | Limits cumulative traded quantity to prevent runaway algorithms and excessive trading. | Stop trading after executing 50,000 shares in a single day. |
+| **Order Rate Risk** | Limits the number of orders submitted within a specified time window. | Allow a maximum of 100 orders per second. |
+| **Trade Rate Risk** | Limits the number or volume of executions within a specified time window. | Stop submitting new orders after 500 executions within one minute. |
+| **Loss Rate Risk** | Limits how much money a strategy can lose within a specified time window. | Halt the strategy if it loses $1,000 within 30 seconds. |
+
+(Book) We will only implement a minimal risk management system in the trading strategy framework.
+(Book) In our trading infrastructure, we will implement a few basic risk metrics, such as position, total loss, and messaging rates for order requests.
+
+Risks Summary:
+
+Based on order quantities (Fat Finger):  in practice are referred to as Fat Finger errors, to refer to what would happen if a user accidentally pressed more keys than intended.
+**IMPORTANT** Not only is it important to 1. track the realized losses for a strategy when the strategy opens and closes positions but it is also important to 2. track the open positions against the market prices.
+The risk management system needs to compute realized and UNREALIZED losses in near real time to get an accurate view of the actual risk.
+Trading volume risk management: the simplest implementation would be to have a cap on how much volume a strategy is allowed to trade for a trading instrument before it automatically stops sending any new orders or trading further. 
+Rate risk management (orders, trades and losses): These are implemented by either resetting the counters for the underlying metric (number of orders or number of trades or traded volume or loss) at the end of the time-period window or using a rolling counter of these metrics. These risk metrics also implicitly prevent the trading strategy from behaving unexpectedly during periods of super-heightened volatility or flash crash-style scenarios.
+
+
+## Order Gateway Client
+Connection: It is a TCP client that connects to the exchange’s order gateway server. 
+Decoder of Exchange Client Orders Specific Messages: The other task that this component performs is receiving updates from the exchange on this TCP connection, decoding the messages received from the exchange order messaging protocol into a normalized internal format for use by the rest of the system. 
+Encoder of Trading Engine Specific Orders: Finally, the order gateway client component is also responsible for taking the order actions requested by the trading framework and encoding them in the order messaging format that the exchange understands and sending it through to the exchange.
+
+Must always maintain a reliable TCP connection to the exchange (for both outgoing and incoming order messages).
+In addition to the reliability mechanisms implemented by the TCP networking protocol itself, there usually exists an application-level reliability mechanism implemented by the exchange and the participants. 
+This application-level reliability mechanism usually consists of strictly incrementing sequence numbers on the messages sent from exchange to client and from client to exchange.
+Additionally, there can be heart-beating mechanisms in place, which are simply messages sent from exchange to client and client to exchange to check whether a connection is still active during periods of low activity.
+Additionally, there are mechanisms to authenticate and identify clients when they first connect, and this is usually implemented as a handshake mechanism with user identification and password, and so on. 
+There can be additional administrative messages, such as the logon authentication message, and it depends on the exchange and can have a wide range of purposes.
+
+There are two simple components that make up the order gateway client inside the market participant’s trading system:
+1. TCP connection manager
+2. Order gateway protocol encoder and decoder
+
+1. TCP connection manager:
+The order gateway client in a market participant’s trading system oversees connecting to the exchange order gateway server and managing that connection. 
+**IN PRACTICE**, a single participant will have multiple connections to the exchange for load balancing, redundancy, and latency reasons. 
+
+2. Order gateway protocol encoder and decoder:
+The order messaging format encoder and decoder translate order requests from the internal format that the trading strategy uses to the exchange format and translate order responses and execution notifications from the exchange to an internal format for the strategy framework.
+(Book) This component can vary in complexity depending on the exchange format, but for our trading system, we will keep the encoding and decoding complexity low by using a binary-packed structure.
+
 
 # Architecture
 - In our system, the matching engine, the market data publisher, and the order gateway server will be independent threads. This is intentional so that each one of these components can operate independently, and during periods of bursts in market activity, the entire system can achieve maximum throughput. Also, there are other tasks that each component needs to perform – for example, the order gateway server must maintain connectivity with all market participants, even when the matching engine is busy. Similarly, let us assume the market data publisher is busy sending out market data on the network; we do not want the matching engine or the order gateway server to slow down. We already saw how to create threads, set affinity on them, and assign tasks for them to do in the previous chapter, Building the C++ Building Blocks for Low-Latency Applications, in the C++ threading for multi-threaded low-latency applications section.
