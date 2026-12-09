@@ -4,7 +4,7 @@
 #include <iostream>
 
 inline auto ASSERT(bool cond, const std::string &msg) noexcept {
-  if (UNLIKELY(!cond)) {
+  if (!cond) [[unlikely]] {
     std::cerr << "ASSERT : " << msg << std::endl;
 
     exit(EXIT_FAILURE);

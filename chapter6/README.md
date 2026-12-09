@@ -18,3 +18,16 @@ cmake version 4.2.3
 === Ninja ===
 1.13.2
 ```
+
+2. 
+
+The matching engine is an independent thread of execution that:
+consumes order requests from ClientRequestLFQueue, 
+publishes order responses to ClientResponseLFQueue, 
+and publishes market updates to MEMarketUpdateLFQueue.
+
+3. 
+
+There is an order book for each TICKER. For example, APPL has its own order book, FORD its own order book, etc.
+
+

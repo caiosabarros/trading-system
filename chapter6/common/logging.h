@@ -162,7 +162,7 @@ namespace Common {
     auto log(const char *s, const T &value, A... args) noexcept {
       while (*s) {
         if (*s == '%') {
-          if (UNLIKELY(*(s + 1) == '%')) { // to allow %% -> % escape character.
+          if (*(s + 1) == '%') [[unlikely]] { // to allow %% -> % escape character.
             ++s;
           } else {
             pushValue(value); // substitute % with the value specified in the arguments.
@@ -179,7 +179,7 @@ namespace Common {
     auto log(const char *s) noexcept {
       while (*s) {
         if (*s == '%') {
-          if (UNLIKELY(*(s + 1) == '%')) { // to allow %% -> % escape character.
+          if (*(s + 1) == '%') [[unlikely]] { // to allow %% -> % escape character.
             ++s;
           } else {
             FATAL("missing arguments to log()");
