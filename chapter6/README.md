@@ -1,5 +1,10 @@
 # Chapter 6
 
+## Matching Engine Overview
+<br>
+<img width="1252" height="761" alt="MATCHING_ENGINE" src="https://github.com/user-attachments/assets/b18e0882-bd9b-408a-87e6-342f481f299f" />
+
+
 Begin matching engine by:
 
 Defining the operations and interactions in our matching engine
@@ -27,7 +32,11 @@ publishes order responses to ClientResponseLFQueue,
 and publishes market updates to MEMarketUpdateLFQueue.
 
 3. 
-
 There is an order book for each TICKER. For example, APPL has its own order book, FORD its own order book, etc.
+
+## Matching Inside The System
+
+<img width="875" height="311" alt="MATCHING_ENGINE_IN_SYSTEM" src="https://github.com/user-attachments/assets/a656575b-d072-45af-afd3-232cd2ac6c53" />
+
 
 
