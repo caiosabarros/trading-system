@@ -24,8 +24,11 @@ auto MEOrderBook::match(TickerId ticker_id, ClientId client_id, Side side, Order
   const auto order_qty = order->qty_;
   const auto fill_qty = std::min(*leaves_qty, order_qty);
 
+  // it won't underflow because fill_qty is min between both
   *leaves_qty -= fill_qty;
   order->qty_ -= fill_qty;
+
+  // two order were filled - the buy and the sell side
 
   client_response_ = {ClientResponseType::FILLED, client_id, ticker_id, client_order_id,
                       new_market_order_id, side, itr->price_, fill_qty, *leaves_qty};
@@ -35,16 +38,19 @@ auto MEOrderBook::match(TickerId ticker_id, ClientId client_id, Side side, Order
                       order->market_order_id_, order->side_, itr->price_, fill_qty, order->qty_};
   matching_engine_->sendClientResponse(&client_response_);
 
+  // mkt update to data publisher
+
   market_update_ = {MarketUpdateType::TRADE, OrderId_INVALID, ticker_id, side, itr->price_, fill_qty, Priority_INVALID};
   matching_engine_->sendMarketUpdate(&market_update_);
 
+  // if order was filled completely, cancel it
   if (!order->qty_) {
     market_update_ = {MarketUpdateType::CANCEL, order->market_order_id_, ticker_id, order->side_,
                       order->price_, order_qty, Priority_INVALID};
     matching_engine_->sendMarketUpdate(&market_update_);
 
     removeOrder(order);
-  } else {
+  } else { // modify it, if it was partially filled
     market_update_ = {MarketUpdateType::MODIFY, order->market_order_id_, ticker_id, order->side_,
                       order->price_, order->qty_, order->priority_};
     matching_engine_->sendMarketUpdate(&market_update_);

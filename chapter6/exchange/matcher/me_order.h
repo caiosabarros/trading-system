@@ -46,6 +46,7 @@ struct MEOrder {
 typedef std::array<MEOrder*, ME_MAX_ORDER_IDS> OrderHashMap;
 typedef std::array<OrderHashMap, ME_MAX_NUM_CLIENTS> ClientOrderHashMap;
 
+// it's not an expansion from the MEOrder struct. It's actually an overarching struct for a specific price level.
 struct MEOrdersAtPrice {
   Side side_ = Side::INVALID;
   Price price_ = Price_INVALID;
