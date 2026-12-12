@@ -7,69 +7,85 @@
 using namespace Common;
 
 namespace Exchange {
-/*
- It will be part of the message that is sent and received over the network; hence, we use the #pragma pack() directive
-*/
+  enum class MarketUpdateType : uint8_t {
+    INVALID = 0,
+    CLEAR = 1, // used to notify clients that they should clear/empty the order book on their end
+    ADD = 2,
+    MODIFY = 3,
+    CANCEL = 4,
+    TRADE = 5,
+    SNAPSHOT_START = 6, // a snapshot message is starting
+    SNAPSHOT_END = 7 // all updates in the snapshot update have been delivered
+  };
+
+  inline std::string marketUpdateTypeToString(MarketUpdateType type) {
+    switch (type) {
+      case MarketUpdateType::CLEAR:
+        return "CLEAR";
+      case MarketUpdateType::ADD:
+        return "ADD";
+      case MarketUpdateType::MODIFY:
+        return "MODIFY";
+      case MarketUpdateType::CANCEL:
+        return "CANCEL";
+      case MarketUpdateType::TRADE:
+        return "TRADE";
+      case MarketUpdateType::SNAPSHOT_START:
+        return "SNAPSHOT_START";
+      case MarketUpdateType::SNAPSHOT_END:
+        return "SNAPSHOT_END";
+      case MarketUpdateType::INVALID:
+        return "INVALID";
+    }
+    return "UNKNOWN";
+  }
+
 #pragma pack(push, 1)
-enum class MarketUpdateType : uint8_t {
-  INVALID = 0,
-  ADD = 1,
-  MODIFY = 2,
-  CANCEL = 3,
-  TRADE = 4
-};
 
-inline std::string marketUpdateTypeToString(MarketUpdateType type) {
-  switch (type) {
-    case MarketUpdateType::ADD:
-      return "ADD";
-    case MarketUpdateType::MODIFY:
-      return "MODIFY";
-    case MarketUpdateType::CANCEL:
-      return "CANCEL";
-    case MarketUpdateType::TRADE:
-      return "TRADE";
-    case MarketUpdateType::INVALID:
-      return "INVALID";
-  }
-  return "UNKNOWN";
-}
+  struct MEMarketUpdate {
+    MarketUpdateType type_ = MarketUpdateType::INVALID;
 
-/*
-  The type_ variable of MarketUpdateType to represent the type of the market update.
-  An order_id_ variable of type OrderId to represent the specific order in the limit order book for which this order update is applicable.
-  A ticker_id_ variable of type TickerId to represent the trading instrument that this update applies to.
-  A Side variable to represent the side of this order.
-  A Price variable for the exact price of the order in this market order update.
-  A priority_ field of type Priority, which, as we discussed before, will be used to specify the exact position of this order in the FIFO queue. We build a FIFO queue of all orders at the same price. This field specifies the position/location of this order in that queue.
-*/
-struct MEMarketUpdate {
-  MarketUpdateType type_ = MarketUpdateType::INVALID;
+    OrderId order_id_ = OrderId_INVALID;
+    TickerId ticker_id_ = TickerId_INVALID;
+    Side side_ = Side::INVALID;
+    Price price_ = Price_INVALID;
+    Qty qty_ = Qty_INVALID;
+    Priority priority_ = Priority_INVALID;
 
-  OrderId order_id_ = OrderId_INVALID;
-  TickerId ticker_id_ = TickerId_INVALID;
-  Side side_ = Side::INVALID;
-  Price price_ = Price_INVALID;
-  Qty qty_ = Qty_INVALID;
-  Priority priority_ = Priority_INVALID;
+    auto toString() const {
+      std::stringstream ss;
+      ss << "MEMarketUpdate"
+         << " ["
+         << " type:" << marketUpdateTypeToString(type_)
+         << " ticker:" << tickerIdToString(ticker_id_)
+         << " oid:" << orderIdToString(order_id_)
+         << " side:" << sideToString(side_)
+         << " qty:" << qtyToString(qty_)
+         << " price:" << priceToString(price_)
+         << " priority:" << priorityToString(priority_)
+         << "]";
+      return ss.str();
+    }
+  };
 
-  auto toString() const {
-    std::stringstream ss;
-    ss << "MEMarketUpdate"
-       << " ["
-       << " type:" << marketUpdateTypeToString(type_)
-       << " ticker:" << tickerIdToString(ticker_id_)
-       << " oid:" << orderIdToString(order_id_)
-       << " side:" << sideToString(side_)
-       << " qty:" << qtyToString(qty_)
-       << " price:" << priceToString(price_)
-       << " priority:" << priorityToString(priority_)
-       << "]";
-    return ss.str();
-  }
-};
+  // MDPMarketUpdate is simply MEMarketUpdate with a leading seq_num_ field
+  struct MDPMarketUpdate {
+    size_t seq_num_ = 0; // used by the market data consumers in the market participants’ trading systems to detect gaps in market updates
+    MEMarketUpdate me_market_update_;
+
+    auto toString() const {
+      std::stringstream ss;
+      ss << "MDPMarketUpdate"
+         << " ["
+         << " seq:" << seq_num_
+         << " " << me_market_update_.toString()
+         << "]";
+      return ss.str();
+    }
+  };
 
 #pragma pack(pop)
-
-typedef Common::LFQueue<Exchange::MEMarketUpdate> MEMarketUpdateLFQueue;
-}  // namespace Exchange
+  // declared here, but they will be available by the main exchange file through files that include this header file
+  typedef Common::LFQueue<Exchange::MEMarketUpdate> MEMarketUpdateLFQueue;
+  typedef Common::LFQueue<Exchange::MDPMarketUpdate> MDPMarketUpdateLFQueue;
+}
