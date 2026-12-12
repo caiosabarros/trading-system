@@ -1,3 +1,10 @@
+# Order Gateway Server
+
+1. Structure
+<br>
+<img width="934" height="447" alt="ORDER_GATEWAY" src="https://github.com/user-attachments/assets/dc0930a9-81aa-4a3b-8ca2-2fa728f82fb8" />
+
+
 ## Practical
 
 One note here is that in a realistic setup, the exchange will send a reject back to the client if it receives a request on an incorrect socket or if there is a sequence number mismatch, to notify them of the error.
@@ -8,3 +15,4 @@ We have omitted that here for simplicity’s sake, but it is not difficult to ad
 
 FIFO sequencer component, which is responsible for maintaining fairness from the perspective of processing client requests. It does this by making sure that requests received across different TCP connections are processed in the exact order in which they were received in the order gateway server.
 The FIFO sequencer subcomponent in the order gateway server is responsible for making sure that client requests are processed in the order of their arrival time. This is necessary because the order gateway server reads and dispatches client requests from different TCP connections, which arrive at different times.
+
