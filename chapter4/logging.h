@@ -50,9 +50,9 @@ namespace Common {
     // - have the private parameters be made public
     auto flushQueue() noexcept {
       while (running_) {
-						// this condition ensure that consumer will not do anything before the producer writes,
-						// as queue.size() will be 0. Next also increments only when something is written by the producer.
-						// overloading happens at compile time, whereas branching happens at runtime.
+            // this condition ensure that consumer will not do anything before the producer writes,
+            // as queue.size() will be 0. Next also increments only when something is written by the producer.
+            // overloading happens at compile time, whereas branching happens at runtime.
         for (auto next = queue_.getNextToRead(); queue_.size() && next; next = queue_.getNextToRead()) {
           switch (next->type_) {
             case LogType::CHAR:
@@ -85,19 +85,19 @@ namespace Common {
           }
           queue_.updateReadIndex();
         }
-	// it writes to file everything that was accumulated in the buffer, as ofstream:: somehow accumulates in the buffer before
-	// sending it to disk
+  // it writes to file everything that was accumulated in the buffer, as ofstream:: somehow accumulates in the buffer before
+  // sending it to disk
         file_.flush();
 
-	// Why does it wait for 10ms?
-	/*
-	  1. To stop burning 100% of a CPU core: flushQueue() runs inside an infinite while (running_) loop (logging.h:52). Without
-	  sleep_for(10ms), once the queue is empty it would spin millions of times per second calling getNextToRead() and file_.flush(),
-	  wasting a whole CPU core and stealing resources from your actual trading threads.
-	  2. To batch disk writes: Sleeping 10ms lets new log entries accumulate in queue_ for 10 milliseconds so logger_thread_ drains
-	  and flushes them to disk in batches (at most 100 flushes/sec), rather than hammering the disk on every single character—while
-	  still feeling instant to a human reading the log file.
-	*/
+  // Why does it wait for 10ms?
+  /*
+    1. To stop burning 100% of a CPU core: flushQueue() runs inside an infinite while (running_) loop (logging.h:52). Without
+    sleep_for(10ms), once the queue is empty it would spin millions of times per second calling getNextToRead() and file_.flush(),
+    wasting a whole CPU core and stealing resources from your actual trading threads.
+    2. To batch disk writes: Sleeping 10ms lets new log entries accumulate in queue_ for 10 milliseconds so logger_thread_ drains
+    and flushes them to disk in batches (at most 100 flushes/sec), rather than hammering the disk on every single character—while
+    still feeling instant to a human reading the log file.
+  */
         using namespace std::literals::chrono_literals;
         std::this_thread::sleep_for(10ms);
       }
@@ -110,14 +110,14 @@ namespace Common {
       file_.open(file_name);
       ASSERT(file_.is_open(), "Could not open log file:" + file_name);                    // this thread will empty the queue 
                                                                                           // of log data and write the data to the file
-									     // anonymous fn: this = Logger class & flushQueue is called
+                       // anonymous fn: this = Logger class & flushQueue is called
       logger_thread_ = createAndStartThread(-1, "Common/Logger " + file_name_, [this]() { flushQueue(); });
       ASSERT(logger_thread_ != nullptr, "Failed to start Logger thread.");
     }
 
     /*
     Notes on flushQueue():
-	In thread_example.cpp:21 (dummyFn) and lf_queue_example.cpp:40 (consumeFunction), those are standalone functions, so
+  In thread_example.cpp:21 (dummyFn) and lf_queue_example.cpp:40 (consumeFunction), those are standalone functions, so
   func(args...) works directly.
   • By contrast, flushQueue() is a member function inside class Logger (logging.h:46-51). A member function cannot run on its
   own—it needs a Logger instance (this) so it knows which queue_, file_, and running_ belong to it.
@@ -210,11 +210,11 @@ namespace Common {
           } else {
             pushValue(value); // replace % with the value specified in the arguments.
             log(s + 1, args...); // the % was dropped, and a pointer for the rest of the string (s+1) is called with the args argument
-				 // the value argument will be first argument in args and the rest will continue in args - until recursion consumes them all.
+         // the value argument will be first argument in args and the rest will continue in args - until recursion consumes them all.
             return;
           }
         }
-	// same as pushValue(*s), then s = s+1
+  // same as pushValue(*s), then s = s+1
         pushValue(*s++); // dereference it, then increase the ptr s = s + 1 -> operator-precedence rule: *(s++) before (*s)++.
       }
       FATAL("extra arguments provided to log()");
@@ -248,12 +248,12 @@ namespace Common {
     // but it would make all the logs come out in gibberish. Choosing an UTF-8 library has the latency cost of
     // converting each char into its ASCII type in the consumer thread (when 'file_ <<' is done). However, the data is human-readable. 
     /*
-	This is how all of the function overloading loops would have been saved
+  This is how all of the function overloading loops would have been saved
         file_.open(file_name, std::ios::binary); //
         file_.write(reinterpret_cast<const char *>(next), sizeof(LogElement));
 
-	Although the binary output could have been decoded by an external application later, the mapping between binary and meaning
-	would still need to happen somehow.
+  Although the binary output could have been decoded by an external application later, the mapping between binary and meaning
+  would still need to happen somehow.
     */
     std::ofstream file_;
 

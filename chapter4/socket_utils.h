@@ -119,7 +119,7 @@ namespace Common {
       }
 
       if (!socket_cfg.is_listening_) {
-	// system call that lets the kernel find the listening socket for this socket to connect to
+  // system call that lets the kernel find the listening socket for this socket to connect to
         ASSERT(connect(socket_fd, rp->ai_addr, rp->ai_addrlen) != 1, "connect() failed. errno:" + std::string(strerror(errno)));
       }
 

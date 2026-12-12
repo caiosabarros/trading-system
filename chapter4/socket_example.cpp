@@ -41,14 +41,14 @@ int main(int, char **) {
   server.recv_callback_ = tcpServerRecvCallback;
   server.recv_finished_callback_ = tcpServerRecvFinishedCallback;
   /*
-	1. It performs a system call to the kernel to create an epoll data struct instance
-	2. It calls createSocket, which in turn:
-		- assigns IP according to the interface, if it hasn't received one yet
-		- set flags (IS_PASSIVE, IS_TCP, etc.)
-		- getaddrinfo
-		- binds (system call) the listening socket to the specific addr (ip + port + etc)
-		- opens the socket to listen (system call) for incoming connections
-	3. createSocket returns a positive socket descriptor if successful.
+  1. It performs a system call to the kernel to create an epoll data struct instance
+  2. It calls createSocket, which in turn:
+    - assigns IP according to the interface, if it hasn't received one yet
+    - set flags (IS_PASSIVE, IS_TCP, etc.)
+    - getaddrinfo
+    - binds (system call) the listening socket to the specific addr (ip + port + etc)
+    - opens the socket to listen (system call) for incoming connections
+  3. createSocket returns a positive socket descriptor if successful.
   */
   server.listen(iface, port);
 
@@ -65,23 +65,23 @@ int main(int, char **) {
 
     logger_.log("Connecting TCPClient-[%] on ip:% iface:% port:%\n", i, ip, iface, port);
     /*
-	sockets are created, but not on listening mode
-	sockets are created on the kernel using the socket() system call wrapper
-	sockets find the listening socket through the kernel && perform the TCP handshake
+  sockets are created, but not on listening mode
+  sockets are created on the kernel using the socket() system call wrapper
+  sockets find the listening socket through the kernel && perform the TCP handshake
     */
     clients[i]->connect(ip, iface, port, false);
 
     /*
-	At this point, the low-level connect() has already established a connection between
-	the client socket and the listening socket (the TCP hadnshake has been handled by the kernel)
-	However, it's not guaranteed, as the sockets are non-blocking (?)
-	The poll fn:
-	- checks the sockets in the epoll,
-	- loops through them
-	- accepts their connection to the listening socket [the listening socket "delegates" its connection, as it needs to remain listening]
-	- creates a new socket in the kernel and wraps it in the TCPSocket class
-	- adds the new created socket onto the receive_sockets [server-side sockets]
-	- adds the created socket onto the epoll
+  At this point, the low-level connect() has already established a connection between
+  the client socket and the listening socket (the TCP hadnshake has been handled by the kernel)
+  However, it's not guaranteed, as the sockets are non-blocking (?)
+  The poll fn:
+  - checks the sockets in the epoll,
+  - loops through them
+  - accepts their connection to the listening socket [the listening socket "delegates" its connection, as it needs to remain listening]
+  - creates a new socket in the kernel and wraps it in the TCPSocket class
+  - adds the new created socket onto the receive_sockets [server-side sockets]
+  - adds the created socket onto the epoll
     */
     server.poll();
   }
@@ -89,8 +89,8 @@ int main(int, char **) {
   using namespace std::literals::chrono_literals;
 
   /*
-	After all connections have been established in the client and server-side,
-	Data exchange happens.
+  After all connections have been established in the client and server-side,
+  Data exchange happens.
   */
   for (auto itr = 0; itr < 5; ++itr) {
     for (size_t i = 0; i < clients.size(); ++i) {

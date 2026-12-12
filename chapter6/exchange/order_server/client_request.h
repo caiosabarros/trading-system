@@ -30,7 +30,7 @@ namespace Exchange {
   }
 
   /*
-	Contains information for a single order request from the trading participant to the exchange. 
+  Contains information for a single order request from the trading participant to the exchange. 
         Note that this is the internal representation that the matching engine uses, not necessarily the exact format that the client sends.
   */
   struct MEClientRequest {

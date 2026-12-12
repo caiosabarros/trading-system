@@ -36,12 +36,12 @@ namespace Exchange {
   }
 
 /*
-	The type_ variable of MarketUpdateType to represent the type of the market update.
-	An order_id_ variable of type OrderId to represent the specific order in the limit order book for which this order update is applicable.
-	A ticker_id_ variable of type TickerId to represent the trading instrument that this update applies to.
-	A Side variable to represent the side of this order.
-	A Price variable for the exact price of the order in this market order update.
-	A priority_ field of type Priority, which, as we discussed before, will be used to specify the exact position of this order in the FIFO queue. We build a FIFO queue of all orders at the same price. This field specifies the position/location of this order in that queue.
+  The type_ variable of MarketUpdateType to represent the type of the market update.
+  An order_id_ variable of type OrderId to represent the specific order in the limit order book for which this order update is applicable.
+  A ticker_id_ variable of type TickerId to represent the trading instrument that this update applies to.
+  A Side variable to represent the side of this order.
+  A Price variable for the exact price of the order in this market order update.
+  A priority_ field of type Priority, which, as we discussed before, will be used to specify the exact position of this order in the FIFO queue. We build a FIFO queue of all orders at the same price. This field specifies the position/location of this order in that queue.
 */
   struct MEMarketUpdate {
     MarketUpdateType type_ = MarketUpdateType::INVALID;

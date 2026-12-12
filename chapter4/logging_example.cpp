@@ -3,12 +3,12 @@
 
 int main() {
 
-	using namespace Common;
+  using namespace Common;
 
-	Logger logger("random_file.log");
+  Logger logger("random_file.log");
 
-	logger.log("Hello World - 5:23 - HARDOCODED!");
-	logger.log("Hello, babby %%");
-	logger.log("Hello, baby %s and %d",3,4,5);
-	return 0;
+  logger.log("Hello World - 5:23 - HARDOCODED!");
+  logger.log("Hello, babby %%");
+  logger.log("Hello, baby %s and %d",3,4,5);
+  return 0;
 }

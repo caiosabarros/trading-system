@@ -2,7 +2,7 @@
 #include "lf_queue.h"
 
 struct MyStruct {
-	int d_[3];
+  int d_[3];
 };
 
 using namespace Common;

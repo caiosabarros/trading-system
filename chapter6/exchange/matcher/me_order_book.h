@@ -72,14 +72,14 @@ namespace Exchange {
     }
 
     /*
-	It checks whether a uint64_t falls within 256 price levels
+  It checks whether a uint64_t falls within 256 price levels
     */
     auto priceToIndex(Price price) const noexcept {
       return (price % ME_MAX_PRICE_LEVELS);
     }
 
     /*
-	It acts as a mapping. Each price_orders_at_price contains 256 price levels. Each level has its own set of orders.
+  It acts as a mapping. Each price_orders_at_price contains 256 price levels. Each level has its own set of orders.
     */
     auto getOrdersAtPrice(Price price) const noexcept -> MEOrdersAtPrice * {
       return price_orders_at_price_.at(priceToIndex(price));
@@ -94,27 +94,27 @@ namespace Exchange {
       const auto best_orders_by_price = (new_orders_at_price->side_ == Side::BUY ? bids_by_price_ : asks_by_price_);
       // if the return ptr is nullptr, which means this is the first order to be added
       if (!best_orders_by_price) [[unlikely]] {
-	// the order's side ptr is assigned to be the order's ptr
+  // the order's side ptr is assigned to be the order's ptr
         (new_orders_at_price->side_ == Side::BUY ? bids_by_price_ : asks_by_price_) = new_orders_at_price;
-	// circular linking
-	new_orders_at_price->prev_entry_ = new_orders_at_price->next_entry_ = new_orders_at_price;
+  // circular linking
+  new_orders_at_price->prev_entry_ = new_orders_at_price->next_entry_ = new_orders_at_price;
       } else {
-	// scenario where there are other orders in already
+  // scenario where there are other orders in already
         auto target = best_orders_by_price;
-	// biggest buy comes first AND smallest seller comes later
+  // biggest buy comes first AND smallest seller comes later
         bool add_after = ((new_orders_at_price->side_ == Side::SELL && new_orders_at_price->price_ > target->price_) ||
                           (new_orders_at_price->side_ == Side::BUY && new_orders_at_price->price_ < target->price_));
         if (add_after) {
-	  // find the next one to compare the new order should be compared against
+    // find the next one to compare the new order should be compared against
           target = target->next_entry_;
-	  // biggest buy comes first AND smallest seller comes later
+    // biggest buy comes first AND smallest seller comes later
           add_after = ((new_orders_at_price->side_ == Side::SELL && new_orders_at_price->price_ > target->price_) ||
                        (new_orders_at_price->side_ == Side::BUY && new_orders_at_price->price_ < target->price_));
         }
 
-	/*
-		Loop until the spot for the order is found in the order book
-	*/
+  /*
+    Loop until the spot for the order is found in the order book
+  */
         while (add_after && target != best_orders_by_price) {
           add_after = ((new_orders_at_price->side_ == Side::SELL && new_orders_at_price->price_ > target->price_) ||
                        (new_orders_at_price->side_ == Side::BUY && new_orders_at_price->price_ < target->price_));
@@ -132,10 +132,10 @@ namespace Exchange {
           target->next_entry_ = new_orders_at_price;
         } else { // add new_orders_at_price before target.
 
-	  /*
-		For example, new buy order has a bigger price than current highest price. This means that the new order must become
-		the target price. The following two code blocks handle that for scenarios with a big order book or an empty order book
-	  */
+    /*
+    For example, new buy order has a bigger price than current highest price. This means that the new order must become
+    the target price. The following two code blocks handle that for scenarios with a big order book or an empty order book
+    */
           new_orders_at_price->prev_entry_ = target->prev_entry_;
           new_orders_at_price->next_entry_ = target;
           target->prev_entry_->next_entry_ = new_orders_at_price;
@@ -200,7 +200,7 @@ namespace Exchange {
         if (orders_at_price->first_me_order_ == order) {
           orders_at_price->first_me_order_ = order_after;
         }
-	// clean the links
+  // clean the links
         order->prev_order_ = order->next_order_ = nullptr;
       }
 
@@ -220,10 +220,10 @@ namespace Exchange {
         order->next_order_ = order->prev_order_ = order;
         // ptr to order object is returned
         auto new_orders_at_price = orders_at_price_pool_.allocate(order->side_, order->price_, order, nullptr, nullptr);
-	// add to the price level
+  // add to the price level
         addOrdersAtPrice(new_orders_at_price);
       } else {
-	// defensive, redundant ternary check
+  // defensive, redundant ternary check
         auto first_order = (orders_at_price ? orders_at_price->first_me_order_ : nullptr);
 
         first_order->prev_order_->next_order_ = order;

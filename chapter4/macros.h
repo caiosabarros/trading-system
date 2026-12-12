@@ -7,18 +7,18 @@
 // Project is using C++20, so no need to define builtin macros
 
 inline auto ASSERT(bool cond, const std::string &msg) noexcept {
-	// catch only the exceptions
-	if (!cond) [[unlikely]] {
-		std::cerr << "ASSERT : " << msg << std::endl;
+  // catch only the exceptions
+  if (!cond) [[unlikely]] {
+    std::cerr << "ASSERT : " << msg << std::endl;
 
-		exit(EXIT_FAILURE);
-	}
+    exit(EXIT_FAILURE);
+  }
 }
 
 inline auto FATAL(const std::string &msg) noexcept {
-	std::cerr << "FATAL : " << msg << std::endl;
+  std::cerr << "FATAL : " << msg << std::endl;
 
-	// the program stops immediately,
-	// as opposed to cout
-	exit(EXIT_FAILURE);
+  // the program stops immediately,
+  // as opposed to cout
+  exit(EXIT_FAILURE);
 }

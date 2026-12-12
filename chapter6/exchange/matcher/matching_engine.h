@@ -92,16 +92,16 @@ namespace Exchange {
 
     // TODO: atomic memory relaxed is better since it will be accessed by different threads?
     /*
-	SUGGESTED:
-	// Compiles to the exact same machine instructions as volatile bool on x86-64,
-	// while being 100% compliant with the C++ memory model:
-	std::atomic<bool> run_{false};
+  SUGGESTED:
+  // Compiles to the exact same machine instructions as volatile bool on x86-64,
+  // while being 100% compliant with the C++ memory model:
+  std::atomic<bool> run_{false};
 
-	// In run():
-	while (run_.load(std::memory_order_relaxed)) { ... }
+  // In run():
+  while (run_.load(std::memory_order_relaxed)) { ... }
 
-	// In stop():
-	run_.store(false, std::memory_order_relaxed);
+  // In stop():
+  run_.store(false, std::memory_order_relaxed);
     */
     volatile bool run_ = false;
 

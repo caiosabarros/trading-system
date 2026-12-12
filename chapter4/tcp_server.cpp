@@ -44,10 +44,10 @@ namespace Common {
     const int max_events = 1 + send_sockets_.size() + receive_sockets_.size(); // 1 + 0 + 0 in first call from socket_example
 
     /*
-	Kernel, tell me which of my registered sockets have events available right now.
-	That's the thing: there isn't any socket in the EPOLLIN queue at the moment, excep the listener_socket_
+  Kernel, tell me which of my registered sockets have events available right now.
+  That's the thing: there isn't any socket in the EPOLLIN queue at the moment, excep the listener_socket_
         The client sockets - even if they exist - were not yet registered in the epoll()
-	This makes the for loop run once in the socket_example
+  This makes the for loop run once in the socket_example
     */
     const int n = epoll_wait(epoll_fd_, events_, max_events, 0);
     bool have_new_connection = false;
@@ -84,31 +84,31 @@ namespace Common {
       }
     }
 
-	/*
-	    When have_new_connection is true, the kernel has a connection
-	    waiting in the listening socket's accept queue.
+  /*
+      When have_new_connection is true, the kernel has a connection
+      waiting in the listening socket's accept queue.
 
-	    The TCP handshake has already been completed by the kernel.
+      The TCP handshake has already been completed by the kernel.
 
-	    accept() is a system call wrapper that retrieves the pending
-	    connection and returns the file descriptor of a new connected
-	    server-side socket.
+      accept() is a system call wrapper that retrieves the pending
+      connection and returns the file descriptor of a new connected
+      server-side socket.
 
-	    In our example:
-	        Socket 5: listening socket.
-	        Socket 6: client-side connected socket.
-	        Socket 7: server-side connected socket returned by accept().
+      In our example:
+          Socket 5: listening socket.
+          Socket 6: client-side connected socket.
+          Socket 7: server-side connected socket returned by accept().
 
-	    Sockets 6 and 7 can now exchange data in both directions, while
-	    socket 5 remains available to accept new connections.
+      Sockets 6 and 7 can now exchange data in both directions, while
+      socket 5 remains available to accept new connections.
 
-	    The application then creates a TCPSocket object to manage
-	    socket 7, registers it with epoll, and adds it to receive_sockets_.
+      The application then creates a TCPSocket object to manage
+      socket 7, registers it with epoll, and adds it to receive_sockets_.
 
-	    The while loop continues accepting pending connections until
-	    accept() returns -1, normally because the accept queue is empty
-	    and the listening socket is non-blocking.
-	*/
+      The while loop continues accepting pending connections until
+      accept() returns -1, normally because the accept queue is empty
+      and the listening socket is non-blocking.
+  */
 
     while (have_new_connection) {
       logger_.log("%:% %() % have_new_connection\n", __FILE__, __LINE__, __FUNCTION__,
@@ -118,12 +118,12 @@ namespace Common {
       int fd = accept(listener_socket_.socket_fd_, reinterpret_cast<sockaddr *>(&addr), &addr_len);
       // this is a handle for the client socket and the new server-side socket connection
       if (fd == -1)
-	/*
-		Non-blocking means that a system call returns immediately if it cannot perform its operation without waiting.
-		Since the listener socket will not wait if there is not client socket waiting in the accept queue, it will exit through here.
-		If it were blocking, it'd wait for a new client socket arrive at the accept queue.
-	*/
-	break;
+  /*
+    Non-blocking means that a system call returns immediately if it cannot perform its operation without waiting.
+    Since the listener socket will not wait if there is not client socket waiting in the accept queue, it will exit through here.
+    If it were blocking, it'd wait for a new client socket arrive at the accept queue.
+  */
+  break;
 
       ASSERT(setNonBlocking(fd) && disableNagle(fd),
              "Failed to set non-blocking or no-delay on socket:" + std::to_string(fd));
