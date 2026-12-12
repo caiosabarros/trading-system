@@ -27,6 +27,12 @@ namespace Exchange {
     auto stop() -> void;
 
     /// Main run loop for this thread - accepts new client connections, receives client requests from them and sends client responses to them.
+    /// 1. It calls the poll() method on the TCPServer object it holds. 
+    ///  Remember that the poll() method checks for and accepts new connections, removes dead connections, and checks whether there is data available on any of the established TCP connections, that is, client requests.
+    /// 2. It also calls the sendAndRecv() method on the TCPServer object it holds. 
+    /// The sendAndRecv() method reads the data from each of the TCP connections and dispatches the callbacks for them. 
+    /// The sendAndRecv() call also sends out any outgoing data on the TCP connections, that is, client responses. 
+    /// It also drains the outgoing_responses_ lock-free queue, which the matching engine uses to send out MEClientResponse messages that need to be dispatched to the correct clients.
     auto run() noexcept {
       logger_.log("%:% %() %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_));
       while (run_) {
@@ -41,11 +47,16 @@ namespace Exchange {
 
           ASSERT(cid_tcp_socket_[client_response->client_id_] != nullptr,
                  "Dont have a TCPSocket for ClientId:" + std::to_string(client_response->client_id_));
+          // sends an OMClientResponse message on TCPSocket for this client ID
+          /*
+            It achieves this by first sending the next_outgoing_seq_num_ value and then the MEClientResponse message that the matching engine generated.
+            It might not be immediately clear, but this is actually sending an OMClientResponse message because the OMClientResponse message is actually just a sequence number field followed by a MEClientResponse message, which is what we just did.
+          */
           cid_tcp_socket_[client_response->client_id_]->send(&next_outgoing_seq_num, sizeof(next_outgoing_seq_num));
           cid_tcp_socket_[client_response->client_id_]->send(client_response, sizeof(MEClientResponse));
 
           outgoing_responses_->updateReadIndex();
-
+          // it updates the read index and the sequence number of the next outgoing message and continues with the loop
           ++next_outgoing_seq_num;
         }
       }
