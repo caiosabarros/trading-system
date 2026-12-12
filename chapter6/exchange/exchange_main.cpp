@@ -9,8 +9,10 @@ void signal_handler(int) {
   using namespace std::literals::chrono_literals;
   std::this_thread::sleep_for(10s);
 
-  delete logger; logger = nullptr;
-  delete matching_engine; matching_engine = nullptr;
+  delete logger;
+  logger = nullptr;
+  delete matching_engine;
+  matching_engine = nullptr;
 
   std::this_thread::sleep_for(10s);
 
@@ -18,12 +20,12 @@ void signal_handler(int) {
 }
 
 /*
-  It instantiates the three lock-free queues for order requests, order responses, and market updates that the matching engine object needs. 
-  It also creates the MatchingEngine object and launch the thread, and then the binary simply sleeps forever. 
-  Since the application goes into an infinite loop, it installs a signal handler for this application to trap external signals and exit gracefully. 
+  It instantiates the three lock-free queues for order requests, order responses, and market updates that the matching engine object needs.
+  It also creates the MatchingEngine object and launch the thread, and then the binary simply sleeps forever.
+  Since the application goes into an infinite loop, it installs a signal handler for this application to trap external signals and exit gracefully.
   Note that this code will be extended in later chapters in this book as we build the order server and market data publisher components on the trading exchange side that need to be added here.
 */
-int main(int, char **) {
+int main(int, char**) {
   logger = new Common::Logger("exchange_main.log");
 
   /*
@@ -49,8 +51,3 @@ int main(int, char **) {
     usleep(sleep_time * 1000);
   }
 }
-
-
-
-
-

@@ -1,6 +1,7 @@
-# include "macros.h"
-# include <iostream>
-# include "mem_pool.h"
+#include <iostream>
+
+#include "macros.h"
+#include "mem_pool.h"
 
 int main() {
   int x = 5;
@@ -21,5 +22,3 @@ int main() {
 
   return 0;
 }
-
-

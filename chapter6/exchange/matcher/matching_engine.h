@@ -1,112 +1,107 @@
 #pragma once
 
-#include "common/thread_utils.h"
 #include "common/lf_queue.h"
 #include "common/macros.h"
-
+#include "common/thread_utils.h"
+#include "market_data/market_update.h"
 #include "order_server/client_request.h"
 #include "order_server/client_response.h"
-#include "market_data/market_update.h"
 
 // TODO: understand this
 #include "me_order_book.h"
 
 namespace Exchange {
-  class MatchingEngine final {
-  public:
-    MatchingEngine(ClientRequestLFQueue *client_requests,
-                   ClientResponseLFQueue *client_responses,
-                   MEMarketUpdateLFQueue *market_updates);
+class MatchingEngine final {
+ public:
+  MatchingEngine(ClientRequestLFQueue* client_requests,
+                 ClientResponseLFQueue* client_responses,
+                 MEMarketUpdateLFQueue* market_updates);
 
-    ~MatchingEngine();
+  ~MatchingEngine();
 
-    auto start() -> void;
+  auto start() -> void;
 
-    auto stop() -> void;
+  auto stop() -> void;
 
-    auto processClientRequest(const MEClientRequest *client_request) noexcept {
-      auto order_book = ticker_order_book_[client_request->ticker_id_];
-      switch (client_request->type_) {
-        case ClientRequestType::NEW: {
-          order_book->add(client_request->client_id_, client_request->order_id_, client_request->ticker_id_,
-                           client_request->side_, client_request->price_, client_request->qty_);
-        }
-          break;
+  auto processClientRequest(const MEClientRequest* client_request) noexcept {
+    auto order_book = ticker_order_book_[client_request->ticker_id_];
+    switch (client_request->type_) {
+      case ClientRequestType::NEW: {
+        order_book->add(client_request->client_id_, client_request->order_id_, client_request->ticker_id_,
+                        client_request->side_, client_request->price_, client_request->qty_);
+      } break;
 
-        case ClientRequestType::CANCEL: {
-          order_book->cancel(client_request->client_id_, client_request->order_id_, client_request->ticker_id_);
-        }
-          break;
+      case ClientRequestType::CANCEL: {
+        order_book->cancel(client_request->client_id_, client_request->order_id_, client_request->ticker_id_);
+      } break;
 
-        default: {
-          FATAL("Received invalid client-request-type:" + clientRequestTypeToString(client_request->type_));
-        }
-          break;
+      default: {
+        FATAL("Received invalid client-request-type:" + clientRequestTypeToString(client_request->type_));
+      } break;
+    }
+  }
+
+  auto sendClientResponse(const MEClientResponse* client_response) noexcept {
+    logger_.log("%:% %() % Sending %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_), client_response->toString());
+    auto next_write = outgoing_ogw_responses_->getNextToWriteTo();
+    *next_write = std::move(*client_response);
+    outgoing_ogw_responses_->updateWriteIndex();
+  }
+
+  auto sendMarketUpdate(const MEMarketUpdate* market_update) noexcept {
+    logger_.log("%:% %() % Sending %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_), market_update->toString());
+    auto next_write = outgoing_md_updates_->getNextToWriteTo();
+    *next_write = *market_update;
+    outgoing_md_updates_->updateWriteIndex();
+  }
+
+  auto run() noexcept {
+    logger_.log("%:% %() %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_));
+    while (run_) {
+      const auto me_client_request = incoming_requests_->getNextToRead();
+      if (me_client_request) [[likely]] {
+        logger_.log("%:% %() % Processing %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_),
+                    me_client_request->toString());
+        processClientRequest(me_client_request);
+        incoming_requests_->updateReadIndex();
       }
     }
+  }
 
-    auto sendClientResponse(const MEClientResponse *client_response) noexcept {
-      logger_.log("%:% %() % Sending %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_), client_response->toString());
-      auto next_write = outgoing_ogw_responses_->getNextToWriteTo();
-      *next_write = std::move(*client_response);
-      outgoing_ogw_responses_->updateWriteIndex();
-    }
+  // Deleted default, copy & move constructors and assignment-operators.
+  MatchingEngine() = delete;
 
-    auto sendMarketUpdate(const MEMarketUpdate *market_update) noexcept {
-      logger_.log("%:% %() % Sending %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_), market_update->toString());
-      auto next_write = outgoing_md_updates_->getNextToWriteTo();
-      *next_write = *market_update;
-      outgoing_md_updates_->updateWriteIndex();
-    }
+  MatchingEngine(const MatchingEngine&) = delete;
 
-    auto run() noexcept {
-      logger_.log("%:% %() %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_));
-      while (run_) {
-        const auto me_client_request = incoming_requests_->getNextToRead();
-        if (me_client_request) [[likely]] {
-          logger_.log("%:% %() % Processing %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_),
-                      me_client_request->toString());
-          processClientRequest(me_client_request);
-          incoming_requests_->updateReadIndex();
-        }
-      }
-    }
+  MatchingEngine(const MatchingEngine&&) = delete;
 
-    // Deleted default, copy & move constructors and assignment-operators.
-    MatchingEngine() = delete;
+  MatchingEngine& operator=(const MatchingEngine&) = delete;
 
-    MatchingEngine(const MatchingEngine &) = delete;
+  MatchingEngine& operator=(const MatchingEngine&&) = delete;
 
-    MatchingEngine(const MatchingEngine &&) = delete;
+ private:
+  OrderBookHashMap ticker_order_book_;
 
-    MatchingEngine &operator=(const MatchingEngine &) = delete;
+  ClientRequestLFQueue* incoming_requests_ = nullptr;
+  ClientResponseLFQueue* outgoing_ogw_responses_ = nullptr;
+  MEMarketUpdateLFQueue* outgoing_md_updates_ = nullptr;
 
-    MatchingEngine &operator=(const MatchingEngine &&) = delete;
+  // TODO: atomic memory relaxed is better since it will be accessed by different threads?
+  /*
+SUGGESTED:
+// Compiles to the exact same machine instructions as volatile bool on x86-64,
+// while being 100% compliant with the C++ memory model:
+std::atomic<bool> run_{false};
 
-  private:
-    OrderBookHashMap ticker_order_book_;
+// In run():
+while (run_.load(std::memory_order_relaxed)) { ... }
 
-    ClientRequestLFQueue *incoming_requests_ = nullptr;
-    ClientResponseLFQueue *outgoing_ogw_responses_ = nullptr;
-    MEMarketUpdateLFQueue *outgoing_md_updates_ = nullptr;
+// In stop():
+run_.store(false, std::memory_order_relaxed);
+  */
+  volatile bool run_ = false;
 
-    // TODO: atomic memory relaxed is better since it will be accessed by different threads?
-    /*
-  SUGGESTED:
-  // Compiles to the exact same machine instructions as volatile bool on x86-64,
-  // while being 100% compliant with the C++ memory model:
-  std::atomic<bool> run_{false};
-
-  // In run():
-  while (run_.load(std::memory_order_relaxed)) { ... }
-
-  // In stop():
-  run_.store(false, std::memory_order_relaxed);
-    */
-    volatile bool run_ = false;
-
-    std::string time_str_;
-    Logger logger_;
-  };
-}
-
+  std::string time_str_;
+  Logger logger_;
+};
+}  // namespace Exchange

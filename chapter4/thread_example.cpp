@@ -2,7 +2,7 @@
 
 auto dummyFn(int a, int b, bool sleep) {
   std::cout << "dummyFn(" << a << "," << b << ")" << std::endl;
-  for (int i=a; i < b; i++) {
+  for (int i = a; i < b; i++) {
     std::cout << i << "\n";
   }
 
@@ -15,11 +15,11 @@ auto dummyFn(int a, int b, bool sleep) {
   std::cout << "dummy done" << std::endl;
 }
 
-int main(int, char **) {
+int main(int, char**) {
   using namespace Common;
 
-  auto t1 = createAndStartThread(-1, "dummy1", dummyFn, 12, 60, false); // unpinned thread, as -1 < 0
-  auto t2 = createAndStartThread(1, "dummy2", dummyFn, 13, 40, false); // pinned thread
+  auto t1 = createAndStartThread(-1, "dummy1", dummyFn, 12, 60, false);  // unpinned thread, as -1 < 0
+  auto t2 = createAndStartThread(1, "dummy2", dummyFn, 13, 40, false);   // pinned thread
 
   std::cout << "main waiting" << std::endl;
   // main thread waits for them to FINISH (->join), not to start.
@@ -29,4 +29,3 @@ int main(int, char **) {
 
   return 0;
 }
-

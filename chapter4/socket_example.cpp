@@ -1,14 +1,14 @@
-#include "time_utils.h"
 #include "logging.h"
 #include "tcp_server.h"
+#include "time_utils.h"
 
-int main(int, char **) {
+int main(int, char**) {
   using namespace Common;
 
   std::string time_str_;
   Logger logger_("socket_example.log");
 
-  auto tcpServerRecvCallback = [&](TCPSocket *socket, Nanos rx_time) noexcept {
+  auto tcpServerRecvCallback = [&](TCPSocket* socket, Nanos rx_time) noexcept {
     logger_.log("TCPServer::defaultRecvCallback() socket:% len:% rx:%\n",
                 socket->socket_fd_, socket->next_rcv_valid_index_, rx_time);
 
@@ -22,7 +22,7 @@ int main(int, char **) {
     logger_.log("TCPServer::defaultRecvFinishedCallback()\n");
   };
 
-  auto tcpClientRecvCallback = [&](TCPSocket *socket, Nanos rx_time) noexcept {
+  auto tcpClientRecvCallback = [&](TCPSocket* socket, Nanos rx_time) noexcept {
     const std::string recv_msg = std::string(socket->inbound_data_.data(), socket->next_rcv_valid_index_);
     socket->next_rcv_valid_index_ = 0;
 
@@ -53,7 +53,7 @@ int main(int, char **) {
   server.listen(iface, port);
 
   // vector of fixed-size pointers to the TCPSocket class
-  std::vector<TCPSocket *> clients(5);
+  std::vector<TCPSocket*> clients(5);
 
   for (size_t i = 0; i < clients.size(); ++i) {
     // it creates the logger thread and the data buffers for each
