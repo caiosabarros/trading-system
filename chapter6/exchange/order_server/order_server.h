@@ -32,7 +32,6 @@ namespace Exchange {
     /// 2. It also calls the sendAndRecv() method on the TCPServer object it holds. 
     /// The sendAndRecv() method reads the data from each of the TCP connections and dispatches the callbacks for them. 
     /// The sendAndRecv() call also sends out any outgoing data on the TCP connections, that is, client responses. 
-    /// It also drains the outgoing_responses_ lock-free queue, which the matching engine uses to send out MEClientResponse messages that need to be dispatched to the correct clients.
     auto run() noexcept {
       logger_.log("%:% %() %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_));
       while (run_) {
@@ -40,6 +39,7 @@ namespace Exchange {
 
         tcp_server_.sendAndRecv();
 
+        // It also drains the outgoing_responses_ lock-free queue, which the matching engine uses to send out MEClientResponse messages that need to be dispatched to the correct clients.
         for (auto client_response = outgoing_responses_->getNextToRead(); outgoing_responses_->size() && client_response; client_response = outgoing_responses_->getNextToRead()) {
           auto &next_outgoing_seq_num = cid_next_outgoing_seq_num_[client_response->client_id_];
           logger_.log("%:% %() % Processing cid:% seq:% %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_),

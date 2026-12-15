@@ -63,6 +63,9 @@ namespace Exchange {
     }
   };
 
+  /*
+    OMClientResponse message is actually just a sequence number field followed by a MEClientResponse message
+  */
   struct OMClientResponse {
     size_t seq_num_ = 0;
     MEClientResponse me_client_response_;

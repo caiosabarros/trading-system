@@ -19,6 +19,11 @@ namespace Exchange {
     ~FIFOSequencer() {
     }
 
+    /*
+      Adding it to the end of pending_client_requests_ and incrementing the pending_size_ variable to signify that there is an additional entry that was added.
+      NOTE: we only ever expect a maximum of ME_MAX_PENDING_REQUESTS at a time since we set it to a high value. 
+      If this limit is not enough, we have the option of increasing the array size and possibly switching to using a MemPool of RecvTimeClientRequest objects.
+    */
     auto addClientRequest(Nanos rx_time, const MEClientRequest &request) {
       if (pending_size_ >= pending_client_requests_.size()) {
         FATAL("Too many pending requests");
@@ -47,6 +52,7 @@ namespace Exchange {
                      client_request.recv_time_, client_request.request_.toString());
 
         auto next_write = incoming_requests_->getNextToWriteTo();
+        // push_back() is not thread-safe and it allocates memory dinamically
         *next_write = std::move(client_request.request_);
         incoming_requests_->updateWriteIndex();
       }
@@ -66,20 +72,30 @@ namespace Exchange {
     FIFOSequencer &operator=(const FIFOSequencer &&) = delete;
 
   private:
+    /*
+      lock-free queue that the FIFO sequencer uses to send MEClientRequests to the matching engine
+    */
     ClientRequestLFQueue *incoming_requests_ = nullptr;
 
     std::string time_str_;
     Logger *logger_ = nullptr;
 
+    // This structure captures the client request as well as the time of its arrival at the order gateway server.
     struct RecvTimeClientRequest {
       Nanos recv_time_ = 0;
       MEClientRequest request_;
 
+      /*
+        We will sort these by time and then process them in order of arrival. 
+        To make sorting easy, we will define a < operator, 
+        which returns true if the client request on the left-hand side (LHS) was received before the client request on the right-hand side (RHS) of that operator.
+      */
       auto operator<(const RecvTimeClientRequest &rhs) const {
         return (recv_time_ < rhs.recv_time_);
       }
     };
 
+    //  If the order gateway server is busy with other tasks and has not polled the TCP connections for a very short period of time, it is possible client requests arrived during that time and are queued at the network socket level.
     std::array<RecvTimeClientRequest, ME_MAX_PENDING_REQUESTS> pending_client_requests_;
     size_t pending_size_ = 0;
   };
