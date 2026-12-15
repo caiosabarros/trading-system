@@ -6,7 +6,7 @@ Remember that we mentioned that market data formats can be of several types and 
 
 <br>
 
-<Picture>
+<img width="549" height="735" alt="SNAPSHOT_STRUCTURE" src="https://github.com/user-attachments/assets/f9b4d140-fb50-4945-bf6b-285cfcbf5a66" />
 
 Above is a snapshot containing data for three instruments.
 
