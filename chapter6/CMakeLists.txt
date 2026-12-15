@@ -22,7 +22,7 @@ add_subdirectory(exchange)
 add_executable(exchange_main exchange/exchange_main.cpp)
 
 target_link_libraries(exchange_main PRIVATE
-    libcommon
     libexchange
+    libcommon
     Threads::Threads
 )

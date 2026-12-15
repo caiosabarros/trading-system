@@ -40,3 +40,6 @@ There is an order book for each TICKER. For example, APPL has its own order book
 
 
 
+4. One Logger Instance
+`FIFOSequencer` does not instantiate its own logger; instead, it receives a `Logger*` pointer via its constructor (`FIFOSequencer(ClientRequestLFQueue *client_requests, Logger *logger)`) and stores that reference in its `logger_` member variable. This dependency injection is made possible by passing a pointer to a single, top-level `Logger` object (typically instantiated once in `main()` or the top-level server class) down through the constructors of dependent components—for example, `Logger logger("exchange.log");` is created at startup and injected via `&logger` into `OrderServer` or `FIFOSequencer(&client_requests, &logger)`. Because all exchange components receive and store this same `Logger*` pointer rather than constructing separate instances, they share the exact same underlying `Logger` object, ensuring centralized, synchronized logging across the program.
+

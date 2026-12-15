@@ -1,0 +1,2 @@
+/home/caiosa/cplusplus/chapter6/common/socket_utils.h:98 createSocket() Tue Dec 15 07:35:14 2026 cfg:SocketCfg[ip:233.252.14.3 iface:lo port:20001 is_udp:1 is_listening:0 needs_SO_timestamp:0]
+/home/caiosa/cplusplus/chapter6/exchange/market_data/market_data_publisher.cpp:19 run() Tue Dec 15 07:35:16 2026
