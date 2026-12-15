@@ -75,7 +75,7 @@ namespace Exchange {
           auto request = reinterpret_cast<const OMClientRequest *>(socket->inbound_data_.data() + i);
           logger_.log("%:% %() % Received %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_), request->toString());
 
-          if (UNLIKELY(cid_tcp_socket_[request->me_client_request_.client_id_] == nullptr)) { // first message from this ClientId.
+          if (cid_tcp_socket_[request->me_client_request_.client_id_] == nullptr) [[unlikely]] { // first message from this ClientId.
             cid_tcp_socket_[request->me_client_request_.client_id_] = socket;
           }
 

@@ -38,7 +38,7 @@ namespace Exchange {
       Then, it writes each of the MEClientRequest entries to the incoming_requests_ LFQueue, which goes to the matching engine.
     */
     auto sequenceAndPublish() {
-      if (UNLIKELY(!pending_size_))
+      if (!pending_size_) [[unlikely]]
         return;
 
       logger_->log("%:% %() % Processing % requests.\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_), pending_size_);
