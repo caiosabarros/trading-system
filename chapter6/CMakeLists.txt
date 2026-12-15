@@ -1,28 +1,28 @@
+cmake_minimum_required(VERSION 3.20)
+
+project(LowLatencyApp LANGUAGES CXX)
+
 set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_COMPILER g++)
-set(CMAKE_CXX_FLAGS "-std=c++2a -Wall -Wextra -Werror -Wpedantic")
-set(CMAKE_VERBOSE_MAKEFILE on)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
-file(GLOB SOURCES "*.cpp")
+add_compile_options(-Wall -Wextra -Werror -Wpedantic)
 
-include_directories(${PROJECT_SOURCE_DIR})
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+find_package(Threads REQUIRED)
 
-add_library(libcommon STATIC ${SOURCES})
+include_directories(
+    ${PROJECT_SOURCE_DIR}
+    ${PROJECT_SOURCE_DIR}/exchange
+)
 
-list(APPEND LIBS libcommon)
-list(APPEND LIBS pthread)
+add_subdirectory(common)
+add_subdirectory(exchange)
 
-add_executable(thread_example thread_example.cpp)
-target_link_libraries(thread_example PUBLIC ${LIBS})
+add_executable(exchange_main exchange/exchange_main.cpp)
 
-add_executable(mem_pool_example mem_pool_example.cpp)
-target_link_libraries(mem_pool_example PUBLIC ${LIBS})
-
-add_executable(lf_queue_example lf_queue_example.cpp)
-target_link_libraries(lf_queue_example PUBLIC ${LIBS})
-
-add_executable(logging_example logging_example.cpp)
-target_link_libraries(logging_example PUBLIC ${LIBS})
-
-add_executable(socket_example socket_example.cpp)
-target_link_libraries(socket_example PUBLIC ${LIBS})
+target_link_libraries(exchange_main PRIVATE
+    libexchange
+    libcommon
+    Threads::Threads
+)
