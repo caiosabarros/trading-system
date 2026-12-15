@@ -1,3 +1,9 @@
+## Market Data Publisher
+
+<img width="817" height="413" alt="PUBLISHER" src="https://github.com/user-attachments/assets/8289be11-3205-4eb2-abcb-70cdb4ad8a9f" />
+
+## SnapshotSynthesizer 
+
 SnapshotSynthesizer runs on its own thread separate from the MarketDataPublisher thread to not cause latencies on the component that publishes the incremental market data stream.
 
 For our market data format, we will use the Simple Binary Encoding (SBE) format, which is simply a binary data format.
