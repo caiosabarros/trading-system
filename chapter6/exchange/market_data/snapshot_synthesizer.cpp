@@ -126,6 +126,12 @@ namespace Exchange {
     logger_.log("%:% %() % Published snapshot of % orders.\n", __FILE__, __LINE__, __FUNCTION__, getCurrentTimeStr(&time_str_), snapshot_size - 1);
   }
 
+  /*
+    SnapshotSynthesizer runs on its own thread separate from the MarketDataPublisher thread to not cause latencies on the component that publishes the incremental market data stream.
+    The only task it performs is checking the snapshot_md_updates_ lock-free queue for new entries, which the MarketDataPublisher sends incremental MDPMarketUpdate messages on
+    For each incremental MDPMarketUpdate message it reads, it calls the addToSnapshot()
+    Additionally, it checks the last_snapshot_time_ variable against the current time obtained from getCurrentTime() to see whether a minute has elapsed
+  */
   void SnapshotSynthesizer::run() {
     logger_.log("%:% %() %\n", __FILE__, __LINE__, __FUNCTION__, getCurrentTimeStr(&time_str_));
     while (run_) {
@@ -138,7 +144,9 @@ namespace Exchange {
         snapshot_md_updates_->updateReadIndex();
       }
 
+      // If at least a minute has elapsed since the last time a snapshot was published, it calls the publishSnapshot() method to publish a new snapshot
       if (getCurrentNanos() - last_snapshot_time_ > 60 * NANOS_TO_SECS) {
+        // remembers the current time as the last time a full snapshot was published
         last_snapshot_time_ = getCurrentNanos();
         publishSnapshot();
       }
