@@ -1,6 +1,12 @@
 #include "snapshot_synthesizer.h"
 
 namespace Exchange {
+
+  /*
+    Takes an argument of the MDPMarketUpdateLFQueue type passed to it from the MarketDataPublisher component
+    Receives the network interface name and the snapshot IP and port to represent the multicast stream
+    It also initializes snapshot_socket_ and configures it to publish messages on the snapshot multicast IP and port on the provided network interface
+  */
   SnapshotSynthesizer::SnapshotSynthesizer(MDPMarketUpdateLFQueue *market_updates, const std::string &iface,
                                            const std::string &snapshot_ip, int snapshot_port)
       : snapshot_md_updates_(market_updates), logger_("exchange_snapshot_synthesizer.log"), snapshot_socket_(logger_), order_pool_(ME_MAX_ORDER_IDS) {
@@ -14,6 +20,7 @@ namespace Exchange {
     stop();
   }
 
+  /// It sets the run_ flag to true, creates and launches a thread, and assigns the run() method to the thread
   void SnapshotSynthesizer::start() {
     run_ = true;
     ASSERT(Common::createAndStartThread(-1, "Exchange/SnapshotSynthesizer", [this]() { run(); }) != nullptr,
