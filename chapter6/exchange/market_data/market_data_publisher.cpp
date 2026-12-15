@@ -18,15 +18,25 @@ namespace Exchange {
   auto MarketDataPublisher::run() noexcept -> void {
     logger_.log("%:% %() %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_));
     while (run_) {
+      // First, it drains the outgoing_md_updates_ queue by reading any new MEMarketDataUpdates published by the matching engine
       for (auto market_update = outgoing_md_updates_->getNextToRead();
            outgoing_md_updates_->size() && market_update; market_update = outgoing_md_updates_->getNextToRead()) {
         logger_.log("%:% %() % Sending seq:% %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_), next_inc_seq_num_,
                     market_update->toString().c_str());
 
+        //  it needs to write out the message in the MDPMarketUpdate format,
+        // which is just a sequence number followed by a MEMarketUpdate message.
         incremental_socket_.send(&next_inc_seq_num_, sizeof(next_inc_seq_num_));
         incremental_socket_.send(market_update, sizeof(MEMarketUpdate));
+
+        // updates index
         outgoing_md_updates_->updateReadIndex();
 
+        /*
+          Write the same incremental update it wrote to the socket to the snapshot_md_updates_ LFQueue
+          to inform the SnapshotSynthesizer component about the new incremental update
+          from the matching engine that was sent to the clients
+        */
         auto next_write = snapshot_md_updates_.getNextToWriteTo();
         next_write->seq_num_ = next_inc_seq_num_;
         next_write->me_market_update_ = *market_update;
@@ -34,7 +44,7 @@ namespace Exchange {
 
         ++next_inc_seq_num_;
       }
-
+      // calls sendAndRecv() on incremental_socket_ so that the messages get put on the wire
       incremental_socket_.sendAndRecv();
     }
   }
