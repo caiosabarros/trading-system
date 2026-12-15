@@ -31,13 +31,21 @@ namespace Exchange {
     run_ = false;
   }
 
+  /*
+    The snapshot synthesis process only needs to maintain the last state of the live orders, so it is a simpler container
+    It receives an MDPMarketUpdate message every time there is a new incremental market data update provided to SnapshotSynthesizer.
+  */
   auto SnapshotSynthesizer::addToSnapshot(const MDPMarketUpdate *market_update) {
+    // extract the MEMarketUpdate piece of the MDPMarketUpdate message and store it in the me_market_update variable
     const auto &me_market_update = market_update->me_market_update_;
+    // finds the std::array of MEMarketUpdate messages for the correct TickerId for this instrument from the ticker_orders_ std::array hash map
     auto *orders = &ticker_orders_.at(me_market_update.ticker_id_);
+
     switch (me_market_update.type_) {
       case MarketUpdateType::ADD: {
         auto order = orders->at(me_market_update.order_id_);
         ASSERT(order == nullptr, "Received:" + me_market_update.toString() + " but order already exists:" + (order ? order->toString() : ""));
+        // simply insert it into the MEMarketUpdate std::array at the correct OrderId location
         orders->at(me_market_update.order_id_) = order_pool_.allocate(me_market_update);
       }
         break;
@@ -47,10 +55,13 @@ namespace Exchange {
         ASSERT(order->order_id_ == me_market_update.order_id_, "Expecting existing order to match new one.");
         ASSERT(order->side_ == me_market_update.side_, "Expecting existing order to match new one.");
 
+        // update the qty_ and price_ fields and leave the type_ field on the entry as is
         order->qty_ = me_market_update.qty_;
         order->price_ = me_market_update.price_;
       }
         break;
+      // does the opposite of what MarketUpdateType::ADD did
+      // no need to do anything with the other enumeration values, so we ignore them
       case MarketUpdateType::CANCEL: {
         auto order = orders->at(me_market_update.order_id_);
         ASSERT(order != nullptr, "Received:" + me_market_update.toString() + " but order does not exist.");
