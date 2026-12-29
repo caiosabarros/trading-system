@@ -10,3 +10,4 @@ dummy
 
 # Hidden files I made
 .temp
+.formatter.sh
