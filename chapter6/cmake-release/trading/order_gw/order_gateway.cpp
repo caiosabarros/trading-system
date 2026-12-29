@@ -1,12 +1,19 @@
 #include "order_gateway.h"
 
 namespace Trading {
+  /*
+    The constructor accepts the client_id ID of the trading client, 
+    a pointer to a ClientRequestsLFQueue object (client_requests), 
+    a pointer to a ClientResponseLFQueue object (client_responses), and the ip, port, 
+    and interface information (iface) for the TCP connection.
+  */
   OrderGateway::OrderGateway(ClientId client_id,
                              Exchange::ClientRequestLFQueue *client_requests,
                              Exchange::ClientResponseLFQueue *client_responses,
                              std::string ip, const std::string &iface, int port)
       : client_id_(client_id), ip_(ip), iface_(iface), port_(port), outgoing_requests_(client_requests), incoming_responses_(client_responses),
       logger_("trading_order_gateway_" + std::to_string(client_id) + ".log"), tcp_socket_(logger_) {
+    // It updates the recv_callback_ member inside the tcp_socket_ variable of the TCPSocket type so that callbacks dispatched on data reads will go to the OrderGateway::recvCallback() method
     tcp_socket_.recv_callback_ = [this](auto socket, auto rx_time) { recvCallback(socket, rx_time); };
   }
 
@@ -14,15 +21,21 @@ namespace Trading {
   auto OrderGateway::run() noexcept -> void {
     logger_.log("%:% %() %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_));
     while (run_) {
+      //  send and receive data on the established TCP connection
       tcp_socket_.sendAndRecv();
 
       for(auto client_request = outgoing_requests_->getNextToRead(); client_request; client_request = outgoing_requests_->getNextToRead()) {
         logger_.log("%:% %() % Sending cid:% seq:% %\n", __FILE__, __LINE__, __FUNCTION__,
                     Common::getCurrentTimeStr(&time_str_), client_id_, next_outgoing_seq_num_, client_request->toString());
+        // reads any MEClientRequest messages available on the outgoing_requests_ LFQueue sent by the TradeEngine engine and writes them to the tcp_socket_ send buffer
+        // writing the next_outgoing_seq_num_ field
+        // This works because we designed the OMClientRequest object to be a struct that contains a size_t seq_num_ field followed by a MEClientRequest object.
         tcp_socket_.send(&next_outgoing_seq_num_, sizeof(next_outgoing_seq_num_));
+        // writing the  the MEClientRequest object that the TradeEngine sent
         tcp_socket_.send(client_request, sizeof(Exchange::MEClientRequest));
-        outgoing_requests_->updateReadIndex();
 
+        outgoing_requests_->updateReadIndex();
+        // increment the next_outgoing_seq_num_ instance for the next outgoing socket message
         next_outgoing_seq_num_++;
       }
     }

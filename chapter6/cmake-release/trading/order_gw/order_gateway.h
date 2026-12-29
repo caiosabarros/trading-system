@@ -26,6 +26,7 @@ namespace Trading {
 
     auto start() {
       run_ = true;
+      // initialize our tcp_socket_ member variable and have it connect to the ip_ and port_ interface information of the order gateway server at the exchange
       ASSERT(tcp_socket_.connect(ip_, iface_, port_, false) >= 0,
              "Unable to connect to ip:" + ip_ + " port:" + std::to_string(port_) + " on iface:" + iface_ + " error:" + std::string(std::strerror(errno)));
       ASSERT(Common::createAndStartThread(-1, "Trading/OrderGateway", [this]() { run(); }) != nullptr, "Failed to start OrderGateway thread.");
