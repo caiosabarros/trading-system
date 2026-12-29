@@ -50,10 +50,11 @@ namespace Trading {
       for (; i + sizeof(Exchange::OMClientResponse) <= socket->next_rcv_valid_index_; i += sizeof(Exchange::OMClientResponse)) {
         auto response = reinterpret_cast<const Exchange::OMClientResponse *>(socket->inbound_data_.data() + i);
         logger_.log("%:% %() % Received %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_), response->toString());
-
+        // check to make sure the client ID on the response matches the OrderGateway’s client ID and ignore the response if it does not match
         if(response->me_client_response_.client_id_ != client_id_) { // this should never happen unless there is a bug at the exchange.
           logger_.log("%:% %() % ERROR Incorrect client id. ClientId expected:% received:%.\n", __FILE__, __LINE__, __FUNCTION__,
                       Common::getCurrentTimeStr(&time_str_), client_id_, response->me_client_response_.client_id_);
+          // TODO: There is an opportunity to improve the error handling here, but for the sake of simplicity, we just log an error and continue
           continue;
         }
         if(response->seq_num_ != next_exp_seq_num_) { // this should never happen since we use a reliable TCP protocol, unless there is a bug at the exchange.
@@ -62,6 +63,7 @@ namespace Trading {
           continue;
         }
 
+        // increment the expected sequence number on the next OMClientResponse and write the response we just read to the incoming_responses_ LFQueue for the TradeEngine to read
         ++next_exp_seq_num_;
 
         auto next_write = incoming_responses_->getNextToWriteTo();
