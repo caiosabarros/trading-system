@@ -2,6 +2,17 @@
 build/
 cmake-build-release/
 cmake-build-debug/
+
+# CMake / Ninja / compiled artifacts
+CMakeFiles/
+CMakeCache.txt
+build.ninja
+.ninja_*
+cmake_install.cmake
+*.o
+*.a
+exchange_main
+
 # Compiled executables
 dummy
 
