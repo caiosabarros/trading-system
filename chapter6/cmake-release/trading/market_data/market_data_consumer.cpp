@@ -31,7 +31,10 @@ namespace Trading {
   /// Main loop for this thread - reads and processes messages from the multicast sockets - the heavy lifting is in the recvCallback() and checkSnapshotSync() methods.
   auto MarketDataConsumer::run() noexcept -> void {
     logger_.log("%:% %() %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_));
-    while (run_) {
+    while ( run_) {
+      // If no packet is ready, the call returns instead of parking the thread there. 
+      // So the loop can check the incremental socket, then the snapshot socket, over and over.
+      // This is because the sockets are NON BLOCKING, so they don't wait until a message comes through
       incremental_mcast_socket_.sendAndRecv();
       snapshot_mcast_socket_.sendAndRecv();
     }
@@ -109,6 +112,8 @@ namespace Trading {
       if (inc_itr->first < next_exp_inc_seq_num_)
         continue;
 
+      // normal flow is (inc_itr->first == next_exp_inc_seq_num_
+
       if (inc_itr->first != next_exp_inc_seq_num_) {
         logger_.log("%:% %() % Detected gap in incremental stream expected:% found:% %.\n", __FILE__, __LINE__, __FUNCTION__,
                     Common::getCurrentTimeStr(&time_str_), next_exp_inc_seq_num_, inc_itr->first, inc_itr->second.toString());
@@ -119,6 +124,8 @@ namespace Trading {
       logger_.log("%:% %() % % => %\n", __FILE__, __LINE__, __FUNCTION__,
                   Common::getCurrentTimeStr(&time_str_), inc_itr->first, inc_itr->second.toString());
 
+      // The updates between them are copied into final events, which is a temporary staging list.
+      // Basically, we get only the messages between START and END
       if (inc_itr->second.type_ != Exchange::MarketUpdateType::SNAPSHOT_START &&
           inc_itr->second.type_ != Exchange::MarketUpdateType::SNAPSHOT_END)
         final_events.push_back(inc_itr->second);
@@ -153,6 +160,8 @@ namespace Trading {
   /// Queue up a message in the *_queued_msgs_ containers, first parameter specifies if this update came from the snapshot or the incremental streams.
   auto MarketDataConsumer::queueMessage(bool is_snapshot, const Exchange::MDPMarketUpdate *request) {
     if (is_snapshot) {
+      // If the entry for that sequence number already exists in the container, 
+      // then that means that we are receiving a new snapshot messages cycle and we were not able to successfully recover from the previous snapshot messages cycle.
       if (snapshot_queued_msgs_.find(request->seq_num_) != snapshot_queued_msgs_.end()) {
         logger_.log("%:% %() % Packet drops on snapshot socket. Received for a 2nd time:%\n", __FILE__, __LINE__, __FUNCTION__,
                     Common::getCurrentTimeStr(&time_str_), request->toString());
