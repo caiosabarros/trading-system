@@ -168,6 +168,8 @@ namespace Common {
 
   struct TradeEngineCfg {
     Qty clip_ = 0;
+    // used by the trading strategies and
+    // will be used against the feature values to decide if a trading decision needs to be made or not
     double threshold_ = 0;
     RiskCfg risk_cfg_;
 
@@ -182,6 +184,6 @@ namespace Common {
       return ss.str();
     }
   };
-
+  // large enough to hold all possible TickerId values
   typedef std::array<TradeEngineCfg, ME_MAX_TICKERS> TradeEngineCfgHashMap;
 }
