@@ -23,6 +23,7 @@ namespace Trading {
         : trade_engine_(trade_engine), risk_manager_(risk_manager), logger_(logger) {
     }
 
+    // handle incoming order responses in the form of MEClientResponse messages.
     auto onOrderUpdate(const Exchange::MEClientResponse *client_response) noexcept -> void {
       logger_->log("%:% %() % %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_),
                    client_response->toString().c_str());
@@ -31,16 +32,21 @@ namespace Trading {
                    order->toString().c_str());
 
       switch (client_response->type_) {
+        // mark it as accepted and active in the market
         case Exchange::ClientResponseType::ACCEPTED: {
           order->order_state_ = OMOrderState::LIVE;
         }
           break;
+        // no longer active in the market
         case Exchange::ClientResponseType::CANCELED: {
           order->order_state_ = OMOrderState::DEAD;
         }
           break;
+        // denotes an execution
         case Exchange::ClientResponseType::FILLED: {
+          // reflects the live quantity that still exists in the market
           order->qty_ = client_response->leaves_qty_;
+          // is 0? The order was fully executed, the order is no longer active in the market
           if(!order->qty_)
             order->order_state_ = OMOrderState::DEAD;
         }
@@ -82,6 +88,7 @@ namespace Trading {
           }
         }
           break;
+        // we do nothing since we are waiting for a response from the electronic trading exchange before we can proceed
         case OMOrderState::PENDING_NEW:
         case OMOrderState::PENDING_CANCEL:
           break;
@@ -90,8 +97,10 @@ namespace Trading {
 
     // clip: the size of each order that our trading strategy can send.
     // passing a price value of Price_INVALID for bid_price or ask_price will cause the order to be cancelled
+    // we support a single clip value for both the buy and sell orders, but it is easy to extend this so that we have different quantities for the buy order and the sell order
     auto moveOrders(TickerId ticker_id, Price bid_price, Price ask_price, Qty clip) noexcept {
       // it fetches the buy order (bid_order) by indexing the ticker_side_order_ container with the ticker_id value and indexing that with the sideToIndex(Side::BUY) value
+      // It then calls the OrderManager::moveOrder() method on this bid_order and passes it the bid_price parameter for the price and passes it the clip parameter for the quantity. 
       auto bid_order = &(ticker_side_order_.at(ticker_id).at(sideToIndex(Side::BUY)));
       moveOrder(bid_order, ticker_id, bid_price, Side::BUY, clip);
 
