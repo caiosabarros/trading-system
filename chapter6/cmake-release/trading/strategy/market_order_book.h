@@ -115,7 +115,7 @@ namespace Trading {
       price_orders_at_price_.at(priceToIndex(new_orders_at_price->price_)) = new_orders_at_price;
 
       const auto best_orders_by_price = (new_orders_at_price->side_ == Side::BUY ? bids_by_price_ : asks_by_price_);
-      if (UNLIKELY(!best_orders_by_price)) {
+      if (!best_orders_by_price) [[unlikely]] {
         (new_orders_at_price->side_ == Side::BUY ? bids_by_price_ : asks_by_price_) = new_orders_at_price;
         new_orders_at_price->prev_entry_ = new_orders_at_price->next_entry_ = new_orders_at_price;
       } else {
@@ -163,7 +163,7 @@ namespace Trading {
       const auto best_orders_by_price = (side == Side::BUY ? bids_by_price_ : asks_by_price_);
       auto orders_at_price = getOrdersAtPrice(price);
 
-      if (UNLIKELY(orders_at_price->next_entry_ == orders_at_price)) { // empty side of book.
+      if (orders_at_price->next_entry_ == orders_at_price) [[unlikely]] { // empty side of book.
         (side == Side::BUY ? bids_by_price_ : asks_by_price_) = nullptr;
       } else {
         orders_at_price->prev_entry_->next_entry_ = orders_at_price->next_entry_;

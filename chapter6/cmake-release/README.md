@@ -1,3 +1,48 @@
+# Chapter 6 trading simulator
+
+## Run locally
+
+From a Linux terminal with Bash, CMake 3.20 or newer, Ninja, and a C++20 compiler installed, run
+
+```bash
+cd ~/cplusplus/chapter6/cmake-release
+bash scripts/run_local.sh
+```
+
+The script builds both Release binaries with up to four parallel jobs, starts the exchange, and waits for the order server before launching client 5 (`RANDOM`). Allow about 75 seconds once the binaries are built. The script stops the exchange automatically and checks that all nine component logs contain data.
+
+The client sends 500 new orders and 500 cancellation requests across eight instruments. Since it is the only client, any fills come from matching its own orders. This setup leaves `MAKER` and `TAKER` disabled.
+
+## Tested machine
+
+| Resource | Configuration |
+| --- | --- |
+| Processor | AMD Ryzen 3 7335U with Radeon Graphics |
+| Physical cores | 4 |
+| Hardware threads per core | 2 |
+| Logical CPUs | 8 |
+| RAM available to Linux | 7.2 GiB total |
+| CPU affinity | Unpinned, scheduled by Linux |
+
+The exchange uses 10 threads and the client uses 8. Only four exchange workers and three client workers are CPU-intensive. The main and logging threads spend much of their time sleeping, so the 18 threads can share the eight logical CPUs. Running one client keeps the number of busy workers at seven.
+
+## Inspect the latest run
+
+Each run creates a new directory under `logs/` and prints its path. It contains five exchange logs, four client logs, and two console logs. From the same directory where you ran the script, use
+
+```bash
+run_dir=$(ls -td logs/run-*/ | head -n 1)
+ls -lh "$run_dir"
+
+# Private fill reports received by client 5
+grep 'type:FILLED' "${run_dir}trading_order_gateway_5.log" | head -20
+
+# Public trades published by the exchange
+grep 'type:TRADE' "${run_dir}exchange_market_data_publisher.log" | head -20
+```
+
+One trade generates a fill report for each side. In this single-client run, both reports go to client 5.
+
 ## Market Data Consumer
 
 <img width="794" height="489" alt="SYSTEM1" src="https://github.com/user-attachments/assets/23b2b2cd-6f5b-4357-acdc-a7846dc798af" />
@@ -45,3 +90,20 @@ comments disappear in history - or ask GPT to make me a script for that.
 
 Also, the README comments could all be incorporated into the code. I can
 have a branch with that and without the comments - to be deterministic for other additional features.
+
+## Ninja
+the choice of Ninja is completely arbitrary; we do not depend on anything that is Ninja-specific for our system to build and run
+
+## Running
+
+The random trading algorithm instance exists to simulate all trades made by the rest of the market participants for any reason. We do this because, in our ecosystem, we only run five trading clients (due to limited resources on our workstation). However, we encourage those interested among you with access to a lot more CPU resources to run as many trading clients as the system can handle. Remember that, in practice, the market is composed of orders and trades from thousands of market participants (if not more).
+```shell
+$ ./cmake-build-release/trading_main  1 MAKER 100 0.6 150 300 -100 60 0.6 150 300 -100 150 0.5 250 600 -100 200 0.4 500 3000 -100 1000 0.9 5000 4000 -100 300 0.8 1500 3000 -100 50 0.7 150 300 -100 100 0.3 250 300 -100 &
+```
+
+One other important note is that the exchange_main application has 10 threads, and each trading_main application has 8 threads. The Logger threads, which are many of these threads (five for exchange_main and four for trading_main), as well as the thread for the main() method (one each for exchange_main and trading_main), are not CPU-intensive and sleep for most of their runtime. The optimal setup would need a lot of cores for the entire ecosystem, which is common for production trading servers used for electronic trading. On these production-grade trading servers, we would be able to assign a CPU core to each of the remaining critical threads (four for exchange_main and three for trading_main). Since we are not sure which server we run on, we intentionally avoid setting affinity on those threads. If CPU and/or memory resources are limited on your system, our advice would be to reduce the number of trading clients launched in the run_clients.sh script.
+
+## TODO
+Run the trading engine and the trading exchange in different computers - 
+exchange on Google Cloud, for example, trading engine locally.
+

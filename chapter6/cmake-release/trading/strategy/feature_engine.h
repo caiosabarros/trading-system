@@ -19,7 +19,7 @@ namespace Trading {
     auto onOrderBookUpdate(TickerId ticker_id, Price price, Side side, MarketOrderBook* book) noexcept -> void {
       //  represents the best bid and offer prices and quantities: BBO = Best Bid Offer
       const auto bbo = book->getBBO();
-      if(LIKELY(bbo->bid_price_ != Price_INVALID && bbo->ask_price_ != Price_INVALID)) {
+      if (bbo->bid_price_ != Price_INVALID && bbo->ask_price_ != Price_INVALID) [[likely]] {
         //  The fair market price is formulated as the book quantity weighted price, (bid_price * ask_qty + ask_price * bid_qty) / (bid_qty + ask_qty)
         // NOTE from the book: Note that this is just a single formulation for a fair market price; 
         // the important thing to remember with feature engineering is that there is no single correct formulation
@@ -35,7 +35,7 @@ namespace Trading {
     // method to be called when there is a trade event in the market data stream
     auto onTradeUpdate(const Exchange::MEMarketUpdate *market_update, MarketOrderBook* book) noexcept -> void {
       const auto bbo = book->getBBO();
-      if(LIKELY(bbo->bid_price_ != Price_INVALID && bbo->ask_price_ != Price_INVALID)) {
+      if (bbo->bid_price_ != Price_INVALID && bbo->ask_price_ != Price_INVALID) [[likely]] {
         // TODO: add your own formulations in the future
         // This formulation tries to measure how big a trade aggressor was 
         // compared to how much liquidity was available on the BBO side the aggressor trades against

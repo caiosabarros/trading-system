@@ -48,11 +48,11 @@ namespace Trading {
     // performs the actual risk checks
     auto checkPreTradeRisk(Side side, Qty qty) const noexcept {
       // check order-size
-      if (UNLIKELY(qty > risk_cfg_.max_order_size_))
+      if (qty > risk_cfg_.max_order_size_) [[unlikely]]
         return RiskCheckResult::ORDER_TOO_LARGE;
-      if (UNLIKELY(std::abs(position_info_->position_ + sideToValue(side) * static_cast<int32_t>(qty)) > static_cast<int32_t>(risk_cfg_.max_position_)))
+      if (std::abs(position_info_->position_ + sideToValue(side) * static_cast<int32_t>(qty)) > static_cast<int32_t>(risk_cfg_.max_position_)) [[unlikely]]
         return RiskCheckResult::POSITION_TOO_LARGE;
-      if (UNLIKELY(position_info_->total_pnl_ < risk_cfg_.max_loss_))
+      if (position_info_->total_pnl_ < risk_cfg_.max_loss_) [[unlikely]]
         return RiskCheckResult::LOSS_TOO_LARGE;
 
       return RiskCheckResult::ALLOWED;

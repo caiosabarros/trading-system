@@ -183,7 +183,7 @@ namespace Trading {
     const auto is_snapshot = (socket->socket_fd_ == snapshot_mcast_socket_.socket_fd_);
     //  In the extremely unlikely edge case that we received data on the snapshot socket but we are not in recovery, 
     //  we simply log a warning, reset the socket receive buffer index, and return
-    if (UNLIKELY(is_snapshot && !in_recovery_)) { // market update was read from the snapshot market data stream and we are not in recovery, so we dont need it and discard it.
+    if (is_snapshot && !in_recovery_) [[unlikely]] { // market update was read from the snapshot market data stream and we are not in recovery, so we dont need it and discard it.
       // the received data index is set to 0 in the inbound_data vector because the data was corrupted in this unlikely, weird situation
       socket->next_rcv_valid_index_ = 0;
 
@@ -204,8 +204,8 @@ namespace Trading {
         const bool already_in_recovery = in_recovery_;
         in_recovery_ = (already_in_recovery || request->seq_num_ != next_exp_inc_seq_num_);
 
-        if (UNLIKELY(in_recovery_)) {
-          if (UNLIKELY(!already_in_recovery)) { // if we just entered recovery, start the snapshot synchonization process by subscribing to the snapshot multicast stream.
+        if (in_recovery_) [[unlikely]] {
+          if (!already_in_recovery) [[unlikely]] { // if we just entered recovery, start the snapshot synchonization process by subscribing to the snapshot multicast stream.
             logger_.log("%:% %() % Packet drops on % socket. SeqNum expected:% received:%\n", __FILE__, __LINE__, __FUNCTION__,
                         Common::getCurrentTimeStr(&time_str_), (is_snapshot ? "snapshot" : "incremental"), next_exp_inc_seq_num_, request->seq_num_);
             startSnapshotSync();

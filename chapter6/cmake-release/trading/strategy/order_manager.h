@@ -76,9 +76,9 @@ namespace Trading {
         // not active in the market
         case OMOrderState::INVALID:
         case OMOrderState::DEAD: {
-          if(LIKELY(price != Price_INVALID)) {
+          if (price != Price_INVALID) [[likely]] {
             const auto risk_result = risk_manager_.checkPreTradeRisk(ticker_id, side, qty);
-            if(LIKELY(risk_result == RiskCheckResult::ALLOWED))
+            if (risk_result == RiskCheckResult::ALLOWED) [[likely]]
               newOrder(order, ticker_id, price, side, qty);
             else
               logger_->log("%:% %() % Ticker:% Side:% Qty:% RiskCheckResult:%\n", __FILE__, __LINE__, __FUNCTION__,
