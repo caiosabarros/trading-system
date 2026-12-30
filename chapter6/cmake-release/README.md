@@ -37,4 +37,11 @@ Typically, BBO is used by components that need a summary of the best market pric
 
 The formulation we are using here tries to move the fair market price closer to the offer if there are more buy orders than sell orders and moves it closer to the bid if there are more sell orders than buy orders.
 
+## TODO
 
+Have agy go through all the history, fetch the comments and put them in the last commit on main
+once all the project has been finished. The goal is for the whole system to be fully commented instead of letting
+comments disappear in history - or ask GPT to make me a script for that.
+
+Also, the README comments could all be incorporated into the code. I can
+have a branch with that and without the comments - to be deterministic for other additional features.

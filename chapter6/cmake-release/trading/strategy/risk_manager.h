@@ -9,14 +9,16 @@
 using namespace Common;
 
 namespace Trading {
+  // forward declare the OrderManager class we built before so that 
+  // we can use it without running into circular header dependency issues
   class OrderManager;
 
   enum class RiskCheckResult : int8_t {
-    INVALID = 0,
-    ORDER_TOO_LARGE = 1,
-    POSITION_TOO_LARGE = 2,
-    LOSS_TOO_LARGE = 3,
-    ALLOWED = 4
+    INVALID = 0, //  represents an invalid sentinel value
+    ORDER_TOO_LARGE = 1, // exceed the maximum allowed order quantity limit
+    POSITION_TOO_LARGE = 2, // exceed the maximum position limit that’s been configured in RiskManager, regardless of side
+    LOSS_TOO_LARGE = 3, // trading strategy’s total loss (realized plus unrealized loss) is above what is allowed
+    ALLOWED = 4 // all risk checks passed successfully
   };
 
   inline auto riskCheckResultToString(RiskCheckResult result) {
@@ -37,10 +39,13 @@ namespace Trading {
   }
 
   struct RiskInfo {
+    // used to fetch the position and PnL information for the trading instrument
     const PositionInfo *position_info_ = nullptr;
 
+    // hold the configured risk limits for this instrument
     RiskCfg risk_cfg_;
 
+    // performs the actual risk checks
     auto checkPreTradeRisk(Side side, Qty qty) const noexcept {
       // check order-size
       if (UNLIKELY(qty > risk_cfg_.max_order_size_))
