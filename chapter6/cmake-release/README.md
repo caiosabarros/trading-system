@@ -13,6 +13,20 @@ The script builds both Release binaries with up to four parallel jobs, starts th
 
 The client sends 500 new orders and 500 cancellation requests across eight instruments. Since it is the only client, any fills come from matching its own orders. This setup leaves `MAKER` and `TAKER` disabled.
 
+## Generate an offline HTML report
+
+After the launcher prints `Finished`, run the following from this directory with Python 3.9 or newer. Only the Python standard library is required.
+
+```bash
+python3 scripts/report.py
+```
+
+The command prints the absolute path to `performance.html` in the latest run directory. To select a specific run, pass its directory as an argument. In WSL, use `explorer.exe logs` to browse the run folders and open the HTML in a Windows browser.
+
+The report shows exchange activity, operation durations in RDTSC ticks, and TTT event counts over time. TTT timestamps lack per-order identifiers, so the timeline shows activity at each stage without estimating end-to-end latency. Older logs without both measurement types require a fresh run.
+
+For a project submission, copy the HTML out of the Git-ignored `logs/` directory. Keep the original logs with the run so you can verify the checksums in the report.
+
 ## Tested machine
 
 | Resource | Configuration |

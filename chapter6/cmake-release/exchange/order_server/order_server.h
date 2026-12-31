@@ -110,7 +110,7 @@ namespace Exchange {
 
     /// End of reading incoming messages across all the TCP connections, sequence and publish the client requests to the matching engine.
     auto recvFinishedCallback() noexcept {
-      START_MEASURE(Exchange_FIFOSequencer_sequenceAndPublis);
+      START_MEASURE(Exchange_FIFOSequencer_sequenceAndPublish);
       fifo_sequencer_.sequenceAndPublish();
       END_MEASURE(Exchange_FIFOSequencer_sequenceAndPublish, logger_);
     }

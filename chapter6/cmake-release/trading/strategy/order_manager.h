@@ -59,9 +59,7 @@ namespace Trading {
     }
 
     auto newOrder(OMOrder *order, TickerId ticker_id, Price price, Side side, Qty qty) noexcept -> void;
-    START_MEASURE(Trading_OrderManager_cancelOrder);
     auto cancelOrder(OMOrder *order) noexcept -> void;
-    END_MEASURE(Trading_OrderManager_cancelOrder, (*logger_));
 
     // manages a single order and either sends a new order or cancels an existing order
     // to make sure that the OMOrder object that’s passed to it is placed or replaced with the provided price, side, and qty arguments
@@ -69,9 +67,12 @@ namespace Trading {
     auto moveOrder(OMOrder *order, TickerId ticker_id, Price price, Side side, Qty qty) noexcept {
       switch (order->order_state_) {
         case OMOrderState::LIVE: {
-          if(order->price_ != price)
+          if(order->price_ != price) {
             // moveOrder() method cancels an order if the price on OMOrder does not match the price passed to the method
+            START_MEASURE(Trading_OrderManager_cancelOrder);
             cancelOrder(order);
+            END_MEASURE(Trading_OrderManager_cancelOrder, (*logger_));
+          }
         }
           break;
         // not active in the market
@@ -81,11 +82,11 @@ namespace Trading {
             START_MEASURE(Trading_RiskManager_checkPreTradeRisk);
             const auto risk_result = risk_manager_.checkPreTradeRisk(ticker_id, side, qty);
             END_MEASURE(Trading_RiskManager_checkPreTradeRisk, (*logger_));
-            if (risk_result == RiskCheckResult::ALLOWED) [[likely]]
+            if (risk_result == RiskCheckResult::ALLOWED) [[likely]] {
               START_MEASURE(Trading_OrderManager_newOrder);
               newOrder(order, ticker_id, price, side, qty);
               END_MEASURE(Trading_OrderManager_newOrder, (*logger_));
-            else
+            } else
               logger_->log("%:% %() % Ticker:% Side:% Qty:% RiskCheckResult:%\n", __FILE__, __LINE__, __FUNCTION__,
                            Common::getCurrentTimeStr(&time_str_),
                            tickerIdToString(ticker_id), sideToString(side), qtyToString(qty),
@@ -107,14 +108,14 @@ namespace Trading {
       // it fetches the buy order (bid_order) by indexing the ticker_side_order_ container with the ticker_id value and indexing that with the sideToIndex(Side::BUY) value
       // It then calls the OrderManager::moveOrder() method on this bid_order and passes it the bid_price parameter for the price and passes it the clip parameter for the quantity. 
       auto bid_order = &(ticker_side_order_.at(ticker_id).at(sideToIndex(Side::BUY)));
-      START_MEASURE(Trading_OrderManager_moveOrder);
+      START_MEASURE(Trading_OrderManager_moveOrder_bid);
       moveOrder(bid_order, ticker_id, bid_price, Side::BUY, clip);
-      END_MEASURE(Trading_OrderManager_moveOrder, (*logger_));
+      END_MEASURE(Trading_OrderManager_moveOrder_bid, (*logger_));
 
       auto ask_order = &(ticker_side_order_.at(ticker_id).at(sideToIndex(Side::SELL)));
-      START_MEASURE(Trading_OrderManager_moveOrder);
+      START_MEASURE(Trading_OrderManager_moveOrder_ask);
       moveOrder(ask_order, ticker_id, ask_price, Side::SELL, clip);
-      END_MEASURE(Trading_OrderManager_moveOrder, (*logger_));
+      END_MEASURE(Trading_OrderManager_moveOrder_ask, (*logger_));
     }
 
     // a simple convenience function that we can use in our OrderManager implementation called getOMOrderSideHashMap(). This simply returns the OMOrderSideHashMap instance for the provided TickerId
