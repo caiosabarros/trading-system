@@ -10,50 +10,40 @@ namespace Trading {
         incremental_mcast_socket_(logger_), snapshot_mcast_socket_(logger_),
         iface_(iface), snapshot_ip_(snapshot_ip), snapshot_port_(snapshot_port) {
 
-    // The lambda just forwards the callbacks to the recvCallback() member method in the MarketDataConsumer class
     auto recv_callback = [this](auto socket) {
       recvCallback(socket);
     };
 
-    // fully initialize incremental_mcast_socket_
     incremental_mcast_socket_.recv_callback_ = recv_callback;
-    ASSERT(incremental_mcast_socket_.init(incremental_ip, iface, incremental_port, /*is_listening*/ true) >= 0,
+    ASSERT(incremental_mcast_socket_.init(incremental_ip, iface, incremental_port,   true) >= 0,
            "Unable to create incremental mcast socket. error:" + std::string(std::strerror(errno)));
 
-    // subscribe to the multicast stream for this socket
     ASSERT(incremental_mcast_socket_.join(incremental_ip),
            "Join failed on:" + std::to_string(incremental_mcast_socket_.socket_fd_) + " error:" + std::string(std::strerror(errno)));
 
-    //  Note that we do not do the same for snapshot_mcast_socket_ yet. That is done on demand as packet drops or sequence gaps are detected
     snapshot_mcast_socket_.recv_callback_ = recv_callback;
   }
 
-  /// Main loop for this thread - reads and processes messages from the multicast sockets - the heavy lifting is in the recvCallback() and checkSnapshotSync() methods.
   auto MarketDataConsumer::run() noexcept -> void {
     logger_.log("%:% %() %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_));
     while ( run_) {
-      // If no packet is ready, the call returns instead of parking the thread there. 
-      // So the loop can check the incremental socket, then the snapshot socket, over and over.
-      // This is because the sockets are NON BLOCKING, so they don't wait until a message comes through
+
       incremental_mcast_socket_.sendAndRecv();
       snapshot_mcast_socket_.sendAndRecv();
     }
   }
 
-  /// Start the process of snapshot synchronization by subscribing to the snapshot multicast stream.
   auto MarketDataConsumer::startSnapshotSync() -> void {
     snapshot_queued_msgs_.clear();
     incremental_queued_msgs_.clear();
 
-    ASSERT(snapshot_mcast_socket_.init(snapshot_ip_, iface_, snapshot_port_, /*is_listening*/ true) >= 0,
+    ASSERT(snapshot_mcast_socket_.init(snapshot_ip_, iface_, snapshot_port_,   true) >= 0,
            "Unable to create snapshot mcast socket. error:" + std::string(std::strerror(errno)));
-    // Remember that for multicast sockets, we need to make sure that not only do we have a socket that is reading market data, 
-    // but we also have to issue the IGMP join membership network-level message so that messages can flow to the application
-    ASSERT(snapshot_mcast_socket_.join(snapshot_ip_), // IGMP multicast subscription.
+
+    ASSERT(snapshot_mcast_socket_.join(snapshot_ip_),
            "Join failed on:" + std::to_string(snapshot_mcast_socket_.socket_fd_) + " error:" + std::string(std::strerror(errno)));
   }
 
-  /// Check if a recovery / synchronization is possible from the queued up market data updates from the snapshot and incremental market data streams.
   auto MarketDataConsumer::checkSnapshotSync() -> void {
     if (snapshot_queued_msgs_.empty()) {
       return;
@@ -112,8 +102,6 @@ namespace Trading {
       if (inc_itr->first < next_exp_inc_seq_num_)
         continue;
 
-      // normal flow is (inc_itr->first == next_exp_inc_seq_num_
-
       if (inc_itr->first != next_exp_inc_seq_num_) {
         logger_.log("%:% %() % Detected gap in incremental stream expected:% found:% %.\n", __FILE__, __LINE__, __FUNCTION__,
                     Common::getCurrentTimeStr(&time_str_), next_exp_inc_seq_num_, inc_itr->first, inc_itr->second.toString());
@@ -124,8 +112,6 @@ namespace Trading {
       logger_.log("%:% %() % % => %\n", __FILE__, __LINE__, __FUNCTION__,
                   Common::getCurrentTimeStr(&time_str_), inc_itr->first, inc_itr->second.toString());
 
-      // The updates between them are copied into final events, which is a temporary staging list.
-      // Basically, we get only the messages between START and END
       if (inc_itr->second.type_ != Exchange::MarketUpdateType::SNAPSHOT_START &&
           inc_itr->second.type_ != Exchange::MarketUpdateType::SNAPSHOT_END)
         final_events.push_back(inc_itr->second);
@@ -157,11 +143,9 @@ namespace Trading {
     snapshot_mcast_socket_.leave(snapshot_ip_, snapshot_port_);;
   }
 
-  /// Queue up a message in the *_queued_msgs_ containers, first parameter specifies if this update came from the snapshot or the incremental streams.
   auto MarketDataConsumer::queueMessage(bool is_snapshot, const Exchange::MDPMarketUpdate *request) {
     if (is_snapshot) {
-      // If the entry for that sequence number already exists in the container, 
-      // then that means that we are receiving a new snapshot messages cycle and we were not able to successfully recover from the previous snapshot messages cycle.
+
       if (snapshot_queued_msgs_.find(request->seq_num_) != snapshot_queued_msgs_.end()) {
         logger_.log("%:% %() % Packet drops on snapshot socket. Received for a 2nd time:%\n", __FILE__, __LINE__, __FUNCTION__,
                     Common::getCurrentTimeStr(&time_str_), request->toString());
@@ -178,17 +162,14 @@ namespace Trading {
     checkSnapshotSync();
   }
 
-  /// Process a market data update, the consumer needs to use the socket parameter to figure out whether this came from the snapshot or the incremental stream.
   auto MarketDataConsumer::recvCallback(McastSocket *socket) noexcept -> void {
     TTT_MEASURE(T7_MarketDataConsumer_UDP_read, logger_);
 
-
     START_MEASURE(Trading_MarketDataConsumer_recvCallback);
     const auto is_snapshot = (socket->socket_fd_ == snapshot_mcast_socket_.socket_fd_);
-    //  In the extremely unlikely edge case that we received data on the snapshot socket but we are not in recovery, 
-    //  we simply log a warning, reset the socket receive buffer index, and return
-    if (is_snapshot && !in_recovery_) [[unlikely]] { // market update was read from the snapshot market data stream and we are not in recovery, so we dont need it and discard it.
-      // the received data index is set to 0 in the inbound_data vector because the data was corrupted in this unlikely, weird situation
+
+    if (is_snapshot && !in_recovery_) [[unlikely]] {
+
       socket->next_rcv_valid_index_ = 0;
 
       logger_.log("%:% %() % WARN Not expecting snapshot messages.\n",
@@ -209,33 +190,26 @@ namespace Trading {
         in_recovery_ = (already_in_recovery || request->seq_num_ != next_exp_inc_seq_num_);
 
         if (in_recovery_) [[unlikely]] {
-          if (!already_in_recovery) [[unlikely]] { // if we just entered recovery, start the snapshot synchonization process by subscribing to the snapshot multicast stream.
+          if (!already_in_recovery) [[unlikely]] {
             logger_.log("%:% %() % Packet drops on % socket. SeqNum expected:% received:%\n", __FILE__, __LINE__, __FUNCTION__,
                         Common::getCurrentTimeStr(&time_str_), (is_snapshot ? "snapshot" : "incremental"), next_exp_inc_seq_num_, request->seq_num_);
             startSnapshotSync();
           }
 
-          /*
-              Queue up market data updates on both the snapshot and incremental streams. 
-              We will do this until we have a complete snapshot of the book from the snapshot stream 
-              and all the incremental messages after the snapshot message to catch up with the incremental stream.
-          */
-          queueMessage(is_snapshot, request); // queue up the market data update message and check if snapshot recovery / synchronization can be completed successfully.
-        } else if (!is_snapshot) { // not in recovery and received a packet in the correct order and without gaps, process it.
+          queueMessage(is_snapshot, request);
+        } else if (!is_snapshot) {
           logger_.log("%:% %() % %\n", __FILE__, __LINE__, __FUNCTION__,
                       Common::getCurrentTimeStr(&time_str_), request->toString());
 
           ++next_exp_inc_seq_num_;
 
-          // write the MEMarketUpdate message to the incoming_md_updates_ lock-free queue, which will be consumed by the trading engine component on the other end
           auto next_write = incoming_md_updates_->getNextToWriteTo();
           *next_write = std::move(request->me_market_update_);
           incoming_md_updates_->updateWriteIndex();
           TTT_MEASURE(T8_MarketDataConsumer_LFQueue_write, logger_);
         }
       }
-      // the incomplete bytes are brought to the start of the inbound_data vector
-      // this means that the market update came partically for now.
+
       memcpy(socket->inbound_data_.data(), socket->inbound_data_.data() + i, socket->next_rcv_valid_index_ - i);
       socket->next_rcv_valid_index_ -= i;
     }

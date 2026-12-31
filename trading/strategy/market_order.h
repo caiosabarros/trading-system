@@ -14,11 +14,9 @@ namespace Trading {
     Qty qty_ = Qty_INVALID;
     Priority priority_ = Priority_INVALID;
 
-    // It also contains a prev_order_ and a next_order_ member of type MarketOrder pointer since we will chain these objects in a doubly linked list
     MarketOrder *prev_order_ = nullptr;
     MarketOrder *next_order_ = nullptr;
 
-    // only needed for use with MemPool.
     MarketOrder() = default;
 
     MarketOrder(OrderId order_id, Side side, Price price, Qty qty, Priority priority, MarketOrder *prev_order, MarketOrder *next_order) noexcept
@@ -33,10 +31,8 @@ namespace Trading {
     Side side_ = Side::INVALID;
     Price price_ = Price_INVALID;
 
-    // it represents the beginning of the MarketOrder-linked list at this price.
     MarketOrder *first_mkt_order_ = nullptr;
 
-    // It also contains two MarketOrdersAtPrice pointers, prev_entry_ and next_entry_, since we will create a doubly linked list of MarketOrdersAtPrice objects to represent the price levels
     MarketOrdersAtPrice *prev_entry_ = nullptr;
     MarketOrdersAtPrice *next_entry_ = nullptr;
 
@@ -58,16 +54,12 @@ namespace Trading {
     }
   };
 
-  // It represents a hash map from Price to MarketOrdersAtPrice pointers
   typedef std::array<MarketOrdersAtPrice *, ME_MAX_PRICE_LEVELS> OrdersAtPriceHashMap;
 
-  // Structure that will be used by various components to build a view of the Best Bid Offer (BBO)
-  // This will represent the best (most aggressive) buy and sell prices available in the market as well as the sum of the quantities of all the orders at those prices.
   struct BBO {
     Price bid_price_ = Price_INVALID, ask_price_ = Price_INVALID;
     Qty bid_qty_ = Qty_INVALID, ask_qty_ = Qty_INVALID;
-    
-    // logging purposes
+
     auto toString() const {
       std::stringstream ss;
       ss << "BBO{"

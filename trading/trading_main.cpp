@@ -1,29 +1,21 @@
 #include <csignal>
 
-/*
-  A TradeEngine object pointer for the basic trading engine framework, 
-  a MarketDataConsumer object pointer to consumer market data, 
-  and an OrderGateway object pointer to connect to and communicate with the exchange’s order server
-*/
 #include "strategy/trade_engine.h"
 #include "order_gw/order_gateway.h"
 #include "market_data/market_data_consumer.h"
 
 #include "common/logging.h"
 
-/// Main components.
 Common::Logger *logger = nullptr;
 Trading::TradeEngine *trade_engine = nullptr;
 Trading::MarketDataConsumer *market_data_consumer = nullptr;
 Trading::OrderGateway *order_gateway = nullptr;
 
-/// ./trading_main CLIENT_ID ALGO_TYPE [CLIP_1 THRESH_1 MAX_ORDER_SIZE_1 MAX_POS_1 MAX_LOSS_1] [CLIP_2 THRESH_2 MAX_ORDER_SIZE_2 MAX_POS_2 MAX_LOSS_2] ...
 int main(int argc, char **argv) {
   if(argc < 3) {
     FATAL("USAGE trading_main CLIENT_ID ALGO_TYPE [CLIP_1 THRESH_1 MAX_ORDER_SIZE_1 MAX_POS_1 MAX_LOSS_1] [CLIP_2 THRESH_2 MAX_ORDER_SIZE_2 MAX_POS_2 MAX_LOSS_2] ...");
   }
 
-  // source the random number generator 
   const Common::ClientId client_id = atoi(argv[1]);
   srand(client_id);
 
@@ -33,7 +25,6 @@ int main(int argc, char **argv) {
 
   const int sleep_time = 20 * 1000;
 
-  // The lock free queues to facilitate communication between order gateway <-> trade engine and market data consumer -> trade engine.
   Exchange::ClientRequestLFQueue client_requests(ME_MAX_CLIENT_UPDATES);
   Exchange::ClientResponseLFQueue client_responses(ME_MAX_CLIENT_UPDATES);
   Exchange::MEMarketUpdateLFQueue market_updates(ME_MAX_MARKET_UPDATES);
@@ -42,8 +33,6 @@ int main(int argc, char **argv) {
 
   TradeEngineCfgHashMap ticker_cfg{};
 
-  // Parse and initialize the TradeEngineCfgHashMap above from the command line arguments.
-  // [CLIP_1 THRESH_1 MAX_ORDER_SIZE_1 MAX_POS_1 MAX_LOSS_1] [CLIP_2 THRESH_2 MAX_ORDER_SIZE_2 MAX_POS_2 MAX_LOSS_2] ...
   size_t next_ticker_id = 0;
   for (int i = 3; i < argc; i += 5, ++next_ticker_id) {
     ticker_cfg.at(next_ticker_id) = {static_cast<Qty>(std::atoi(argv[i])), std::atof(argv[i + 1]),
@@ -80,17 +69,8 @@ int main(int argc, char **argv) {
 
   usleep(10 * 1000 * 1000);
 
-  // intentionally delayed this member’s initialization until we were ready to start trading
   trade_engine->initLastEventTime();
 
-  // For the random trading algorithm, we simply implement it here instead of creating a new trading algorithm which is another possibility.
-  // Generate random orders with random attributes and randomly cancel some of them.
-  /*
-  Since we send orders with a random price, quantity, and side in our current test setup, 
-  we will initialize a random reference price for each instrument, for which we will send orders. 
-  We will send orders with prices that are randomly distributed around this reference price value shortly. 
-  We do this purely so that different trading instruments have orders of slightly different and random prices.
-  */
   if (algo_type == AlgoType::RANDOM) {
     Common::OrderId order_id = client_id * 1000;
     std::vector<Exchange::MEClientRequest> client_requests_vec;
@@ -108,7 +88,6 @@ int main(int argc, char **argv) {
       trade_engine->sendClientRequest(&new_request);
       usleep(sleep_time);
 
-      //after populating the market, we use the cancel functionality for a random order
       client_requests_vec.push_back(new_request);
       const auto cxl_index = rand() % client_requests_vec.size();
       auto cxl_request = client_requests_vec[cxl_index];
@@ -116,7 +95,6 @@ int main(int argc, char **argv) {
       trade_engine->sendClientRequest(&cxl_request);
       usleep(sleep_time);
 
-      // 
       if (trade_engine->silentSeconds() >= 60) {
         logger->log("%:% %() % Stopping early because been silent for % seconds...\n", __FILE__, __LINE__, __FUNCTION__,
                     Common::getCurrentTimeStr(&time_str), trade_engine->silentSeconds());
@@ -148,7 +126,6 @@ int main(int argc, char **argv) {
   market_data_consumer = nullptr;
   delete order_gateway;
   order_gateway = nullptr;
-
 
   exit(EXIT_SUCCESS);
 }

@@ -1,6 +1,5 @@
 #include "matching_engine.h"
 
-// TODO: understand this
 namespace Exchange {
 MatchingEngine::MatchingEngine(ClientRequestLFQueue* client_requests, ClientResponseLFQueue* client_responses,
                                MEMarketUpdateLFQueue* market_updates)
@@ -34,4 +33,4 @@ auto MatchingEngine::start() -> void {
 auto MatchingEngine::stop() -> void {
   run_ = false;
 }
-}  // namespace Exchange
+}

@@ -1,7 +1,5 @@
 #!/bin/bash
 
-# ./trading_main CLIENT_ID ALGO_TYPE [CLIP_1 THRESH_1 MAX_ORDER_SIZE_1 MAX_POS_1 MAX_LOSS_1] [CLIP_2 THRESH_2 MAX_ORDER_SIZE_2 MAX_POS_2 MAX_LOSS_2] ...
-
 ./cmake-build-release/trading_main  1 MAKER \
                                   100 0.6 150 300 -100 \
                                   60 0.6 150 300 -100 \

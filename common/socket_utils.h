@@ -43,10 +43,8 @@ namespace Common {
     }
   };
 
-  /// Represents the maximum number of pending / unaccepted TCP connections.
   constexpr int MaxTCPServerBacklog = 1024;
 
-  /// Convert interface name "eth0" to ip "123.123.123.123".
   inline auto getIfaceIP(const std::string &iface) -> std::string {
     char buf[NI_MAXHOST] = {'\0'};
     ifaddrs *ifaddr = nullptr;
@@ -64,7 +62,6 @@ namespace Common {
     return buf;
   }
 
-  /// Sockets will not block on read, but instead return immediately if data is not available.
   inline auto setNonBlocking(int fd) -> bool {
     const auto flags = fcntl(fd, F_GETFL, 0);
     if (flags & O_NONBLOCK)
@@ -72,25 +69,21 @@ namespace Common {
     return (fcntl(fd, F_SETFL, flags | O_NONBLOCK) != -1);
   }
 
-  /// Disable Nagle's algorithm and associated delays.
   inline auto disableNagle(int fd) -> bool {
     int one = 1;
     return (setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<void *>(&one), sizeof(one)) != -1);
   }
 
-  /// Allow software receive timestamps on incoming packets.
   inline auto setSOTimestamp(int fd) -> bool {
     int one = 1;
     return (setsockopt(fd, SOL_SOCKET, SO_TIMESTAMP, reinterpret_cast<void *>(&one), sizeof(one)) != -1);
   }
 
-  /// Add / Join membership / subscription to the multicast stream specified and on the interface specified.
   inline auto join(int fd, const std::string &ip) -> bool {
     const ip_mreq mreq{{inet_addr(ip.c_str())}, {htonl(INADDR_ANY)}};
     return (setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mreq, sizeof(mreq)) != -1);
   }
 
-  /// Create a TCP / UDP socket to either connect to or listen for data on or listen for connections on the specified interface and IP:port information.
   [[nodiscard]] inline auto createSocket(Logger &logger, const SocketCfg& socket_cfg) -> int {
     std::string time_str;
 
@@ -113,29 +106,29 @@ namespace Common {
 
       ASSERT(setNonBlocking(socket_fd), "setNonBlocking() failed. errno:" + std::string(strerror(errno)));
 
-      if (!socket_cfg.is_udp_) { // disable Nagle for TCP sockets.
+      if (!socket_cfg.is_udp_) {
         ASSERT(disableNagle(socket_fd), "disableNagle() failed. errno:" + std::string(strerror(errno)));
       }
 
-      if (!socket_cfg.is_listening_) { // establish connection to specified address.
+      if (!socket_cfg.is_listening_) {
         ASSERT(connect(socket_fd, rp->ai_addr, rp->ai_addrlen) != 1, "connect() failed. errno:" + std::string(strerror(errno)));
       }
 
-      if (socket_cfg.is_listening_) { // allow re-using the address in the call to bind()
+      if (socket_cfg.is_listening_) {
         ASSERT(setsockopt(socket_fd, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char *>(&one), sizeof(one)) == 0, "setsockopt() SO_REUSEADDR failed. errno:" + std::string(strerror(errno)));
       }
 
       if (socket_cfg.is_listening_) {
-        // bind to the specified port number.
+
         const sockaddr_in addr{AF_INET, htons(socket_cfg.port_), {htonl(INADDR_ANY)}, {}};
         ASSERT(bind(socket_fd, socket_cfg.is_udp_ ? reinterpret_cast<const struct sockaddr *>(&addr) : rp->ai_addr, sizeof(addr)) == 0, "bind() failed. errno:%" + std::string(strerror(errno)));
       }
 
-      if (!socket_cfg.is_udp_ && socket_cfg.is_listening_) { // listen for incoming TCP connections.
+      if (!socket_cfg.is_udp_ && socket_cfg.is_listening_) {
         ASSERT(listen(socket_fd, MaxTCPServerBacklog) == 0, "listen() failed. errno:" + std::string(strerror(errno)));
       }
 
-      if (socket_cfg.needs_so_timestamp_) { // enable software receive timestamps.
+      if (socket_cfg.needs_so_timestamp_) {
         ASSERT(setSOTimestamp(socket_fd), "setSOTimestamp() failed. errno:" + std::string(strerror(errno)));
       }
     }

@@ -19,12 +19,12 @@ std::string random_string(size_t length) {
 
 template<typename T>
 size_t benchmarkLogging(T *logger) {
-  std::srand(1);  // Compare identical input streams.
+  std::srand(1);
   constexpr size_t loop_count = 100000;
   size_t total_rdtsc = 0;
   for (size_t i = 0; i < loop_count; ++i) {
     const auto s = random_string(128);
-    // The original logger queues one entry per character and cannot overwrite unread data.
+
     if constexpr (std::is_same_v<T, Common::Logger>)
       logger->waitForSpace(s.size() + 1);
     const auto start = Common::rdtsc();

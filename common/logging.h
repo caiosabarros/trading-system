@@ -41,7 +41,7 @@ struct LogElement {
 
 class Logger final {
  public:
-  // Single producer can reserve space before timing a batch of character writes.
+
   void waitForSpace(size_t count) const noexcept {
     ASSERT(count <= LOG_QUEUE_SIZE, "Log entry exceeds queue capacity");
     while (queue_.size() > LOG_QUEUE_SIZE - count)
@@ -168,11 +168,11 @@ class Logger final {
   auto log(const char* s, const T& value, A... args) noexcept {
     while (*s) {
       if (*s == '%') {
-        if (*(s + 1) == '%') [[unlikely]] {  // to allow %% -> % escape character.
+        if (*(s + 1) == '%') [[unlikely]] {
           ++s;
         } else {
-          pushValue(value);     // substitute % with the value specified in the arguments.
-          log(s + 1, args...);  // pop an argument and call self recursively.
+          pushValue(value);
+          log(s + 1, args...);
           return;
         }
       }
@@ -181,11 +181,10 @@ class Logger final {
     FATAL("extra arguments provided to log()");
   }
 
-  // note that this is overloading not specialization. gcc does not allow inline specializations.
   auto log(const char* s) noexcept {
     while (*s) {
       if (*s == '%') {
-        if (*(s + 1) == '%') [[unlikely]] {  // to allow %% -> % escape character.
+        if (*(s + 1) == '%') [[unlikely]] {
           ++s;
         } else {
           FATAL("missing arguments to log()");
@@ -195,7 +194,6 @@ class Logger final {
     }
   }
 
-  // Deleted default, copy & move constructors and assignment-operators.
   Logger() = delete;
 
   Logger(const Logger&) = delete;
@@ -214,4 +212,4 @@ class Logger final {
   std::atomic<bool> running_ = {true};
   std::thread* logger_thread_ = nullptr;
 };
-}  // namespace Common
+}

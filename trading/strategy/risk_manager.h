@@ -9,16 +9,15 @@
 using namespace Common;
 
 namespace Trading {
-  // forward declare the OrderManager class we built before so that 
-  // we can use it without running into circular header dependency issues
+
   class OrderManager;
 
   enum class RiskCheckResult : int8_t {
-    INVALID = 0, //  represents an invalid sentinel value
-    ORDER_TOO_LARGE = 1, // exceed the maximum allowed order quantity limit
-    POSITION_TOO_LARGE = 2, // exceed the maximum position limit that’s been configured in RiskManager, regardless of side
-    LOSS_TOO_LARGE = 3, // trading strategy’s total loss (realized plus unrealized loss) is above what is allowed
-    ALLOWED = 4 // all risk checks passed successfully
+    INVALID = 0,
+    ORDER_TOO_LARGE = 1,
+    POSITION_TOO_LARGE = 2,
+    LOSS_TOO_LARGE = 3,
+    ALLOWED = 4
   };
 
   inline auto riskCheckResultToString(RiskCheckResult result) {
@@ -39,15 +38,13 @@ namespace Trading {
   }
 
   struct RiskInfo {
-    // used to fetch the position and PnL information for the trading instrument
+
     const PositionInfo *position_info_ = nullptr;
 
-    // hold the configured risk limits for this instrument
     RiskCfg risk_cfg_;
 
-    // performs the actual risk checks
     auto checkPreTradeRisk(Side side, Qty qty) const noexcept {
-      // check order-size
+
       if (qty > risk_cfg_.max_order_size_) [[unlikely]]
         return RiskCheckResult::ORDER_TOO_LARGE;
       if (std::abs(position_info_->position_ + sideToValue(side) * static_cast<int32_t>(qty)) > static_cast<int32_t>(risk_cfg_.max_position_)) [[unlikely]]
@@ -79,7 +76,6 @@ namespace Trading {
       return ticker_risk_.at(ticker_id).checkPreTradeRisk(side, qty);
     }
 
-    // Deleted default, copy & move constructors and assignment-operators.
     RiskManager() = delete;
 
     RiskManager(const RiskManager &) = delete;

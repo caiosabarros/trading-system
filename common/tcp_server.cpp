@@ -1,13 +1,12 @@
 #include "tcp_server.h"
 
 namespace Common {
-  /// Add and remove socket file descriptors to and from the EPOLL list.
+
   auto TCPServer::addToEpollList(TCPSocket *socket) {
     epoll_event ev{EPOLLET | EPOLLIN, {reinterpret_cast<void *>(socket)}};
     return !epoll_ctl(epoll_fd_, EPOLL_CTL_ADD, socket->socket_fd_, &ev);
   }
 
-  /// Start listening for connections on the provided interface and port.
   auto TCPServer::listen(const std::string &iface, int port) -> void {
     epoll_fd_ = epoll_create(1);
     ASSERT(epoll_fd_ >= 0, "epoll_create() failed error:" + std::string(std::strerror(errno)));
@@ -19,7 +18,6 @@ namespace Common {
     ASSERT(addToEpollList(&listener_socket_), "epoll_ctl() failed. error:" + std::string(std::strerror(errno)));
   }
 
-  /// Publish outgoing data from the send buffer and read incoming data from the receive buffer.
   auto TCPServer::sendAndRecv() noexcept -> void {
     auto recv = false;
 
@@ -27,7 +25,7 @@ namespace Common {
       recv |= socket->sendAndRecv();
     });
 
-    if (recv) // There were some events and they have all been dispatched, inform listener.
+    if (recv)
       recv_finished_callback_();
 
     std::for_each(send_sockets_.begin(), send_sockets_.end(), [](auto socket) {
@@ -35,7 +33,6 @@ namespace Common {
     });
   }
 
-  /// Check for new connections or dead connections and update containers that track the sockets.
   auto TCPServer::poll() noexcept -> void {
     const int max_events = 1 + send_sockets_.size() + receive_sockets_.size();
 
@@ -45,7 +42,6 @@ namespace Common {
       const auto &event = events_[i];
       auto socket = reinterpret_cast<TCPSocket *>(event.data.ptr);
 
-      // Check for new connections.
       if (event.events & EPOLLIN) {
         if (socket == &listener_socket_) {
           logger_.log("%:% %() % EPOLLIN listener_socket:%\n", __FILE__, __LINE__, __FUNCTION__,
@@ -74,7 +70,6 @@ namespace Common {
       }
     }
 
-    // Accept a new connection, create a TCPSocket and add it to our containers.
     while (have_new_connection) {
       logger_.log("%:% %() % have_new_connection\n", __FILE__, __LINE__, __FUNCTION__,
                   Common::getCurrentTimeStr(&time_str_));

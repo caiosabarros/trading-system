@@ -11,19 +11,17 @@
 using namespace Common;
 
 namespace Trading {
-  // the lower-level struct for managing the positions and PnLs for a single trading instrument
+
   struct PositionInfo {
-    // it represents the current position. This can be positive, negative, or 0.
+
     int32_t position_ = 0;
-    // track the realized or closed PnL for positions that have been closed (real_pnl_), 
-    // the unrealized or open PnL for the currently open position (unreal_pnl_), 
-    // and the total PnL, which is a summation of the two values (total_pnl_), respectively.
+
     double real_pnl_ = 0, unreal_pnl_ = 0, total_pnl_ = 0;
-    // tracks the product of price and execution quantity on each side when there is an open long (positive) or short (negative) position
+
     std::array<double, sideToIndex(Side::MAX) + 1> open_vwap_;
-    // track the total quantity that has been executed
+
     Qty volume_ = 0;
-    // used on market updates to fetch the updated top-of-book prices
+
     const BBO *bbo_ = nullptr;
 
     auto toString() const {
@@ -43,38 +41,34 @@ namespace Trading {
     }
 
     auto addFill(const Exchange::MEClientResponse *client_response, Logger *logger) noexcept {
-      // the old_position variable saves the current position_ value before updating it
+
       const auto old_position = position_;
-      // side_index and opp_side_index use the sideToIndex() method to find the indices in the open_vwap_ array that correspond to the side of the execution 
-      // and the side opposite to the side of execution, respectively
+
       const auto side_index = sideToIndex(client_response->side_);
       const auto opp_side_index = sideToIndex(client_response->side_ == Side::BUY ? Side::SELL : Side::BUY);
-      // +1 for a buy execution and -1 for a sell execution
-      const auto side_value = sideToValue(client_response->side_);
-      // quantity executed (exec_qty_) in this response and the side_value variable we initialized
-      position_ += client_response->exec_qty_ * side_value;
-      // update the volume_ member by adding the new execution quantity to it.
-      volume_ += client_response->exec_qty_;
-      // When we receive an execution on a buy order, our position increases; conversely, when we receive an execution on a sell order, our position decreases.
 
-      // check if we were flat (position 0) before this execution and open a new position with this execution or if we already had an open position and we got an execution that increases that position.
-      if (old_position * sideToValue(client_response->side_) >= 0) { // opened / increased position.
-        // simply update the open_vwap_ variable using side_index to index the correct side
-        // open_vwap_ tracks the product of execution prices and executed quantities at those prices
+      const auto side_value = sideToValue(client_response->side_);
+
+      position_ += client_response->exec_qty_ * side_value;
+
+      volume_ += client_response->exec_qty_;
+
+      if (old_position * sideToValue(client_response->side_) >= 0) {
+
         open_vwap_[side_index] += (client_response->price_ * client_response->exec_qty_);
-      } else { // decreased position.
-        // dividing it by the quantity represented by old_position yields the actual VWAP.
+      } else {
+
         const auto opp_side_vwap = open_vwap_[opp_side_index] / std::abs(old_position);
         open_vwap_[opp_side_index] = opp_side_vwap * std::abs(position_);
         real_pnl_ += std::min(static_cast<int32_t>(client_response->exec_qty_), std::abs(old_position)) *
                      (opp_side_vwap - client_response->price_) * sideToValue(client_response->side_);
-        if (position_ * old_position < 0) { // flipped position to opposite sign.
+        if (position_ * old_position < 0) {
           open_vwap_[side_index] = (client_response->price_ * std::abs(position_));
           open_vwap_[opp_side_index] = 0;
         }
       }
 
-      if (!position_) { // flat
+      if (!position_) {
         open_vwap_[sideToIndex(Side::BUY)] = open_vwap_[sideToIndex(Side::SELL)] = 0;
         unreal_pnl_ = 0;
       } else {
@@ -126,7 +120,6 @@ namespace Trading {
         : logger_(logger) {
     }
 
-    // Deleted default, copy & move constructors and assignment-operators.
     PositionKeeper() = delete;
 
     PositionKeeper(const PositionKeeper &) = delete;

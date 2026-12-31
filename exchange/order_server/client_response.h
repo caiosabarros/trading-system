@@ -33,7 +33,7 @@ namespace Exchange {
   }
 
 #pragma pack(push, 1)
-  // the public format that the market participants will use to receive and process order responses in
+
   struct MEClientResponse {
     ClientResponseType type_ = ClientResponseType::INVALID;
     ClientId client_id_ = ClientId_INVALID;
@@ -63,9 +63,6 @@ namespace Exchange {
     }
   };
 
-  /*
-    OMClientResponse message is actually just a sequence number field followed by a MEClientResponse message
-  */
   struct OMClientResponse {
     size_t seq_num_ = 0;
     MEClientResponse me_client_response_;

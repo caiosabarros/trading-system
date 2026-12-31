@@ -10,7 +10,7 @@ namespace Common {
 template <typename T>
 class LFQueue final {
  public:
-  LFQueue(std::size_t num_elems) : store_(num_elems, T()) /* pre-allocation of vector storage. */ {
+  LFQueue(std::size_t num_elems) : store_(num_elems, T())   {
   }
 
   auto getNextToWriteTo() noexcept {
@@ -36,7 +36,6 @@ class LFQueue final {
     return num_elements_.load();
   }
 
-  // Deleted default, copy & move constructors and assignment-operators.
   LFQueue() = delete;
 
   LFQueue(const LFQueue&) = delete;
@@ -55,4 +54,4 @@ class LFQueue final {
 
   std::atomic<size_t> num_elements_ = {0};
 };
-}  // namespace Common
+}

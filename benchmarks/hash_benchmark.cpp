@@ -74,4 +74,3 @@ int main(int, char **) {
 
   exit(EXIT_SUCCESS);
 }
-

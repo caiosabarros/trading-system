@@ -26,14 +26,8 @@ inline std::string clientRequestTypeToString(ClientRequestType type) {
   return "UNKNOWN";
 }
 
-// Directive to make sure these structures are packed and do not contain any extra padding.
-// This is important because these will be sent and received over a network as flat binary structures in later chapters.
 #pragma pack(push, 1)
 
-/*
-Contains information for a single order request from the trading participant to the exchange.
-Note that this is the internal representation that the matching engine uses, not necessarily the exact format that the client sends.
-*/
 struct MEClientRequest {
   ClientRequestType type_ = ClientRequestType::INVALID;
 
@@ -60,9 +54,8 @@ struct MEClientRequest {
   }
 };
 
-// format that the market participants need to use when sending order requests to the exchange order gateway server
 struct OMClientRequest {
-  size_t seq_num_ = 0; // to make sure that the exchange and client’s order gateway components are in sync with each other
+  size_t seq_num_ = 0;
   MEClientRequest me_client_request_;
 
   auto toString() const {
@@ -76,12 +69,7 @@ struct OMClientRequest {
   }
 };
 
-/*
-Directive pack(pop) simply restores the alignment setting to the default – that is, not tightly packed (which we had set by specifying the #pragma pack(push, 1) directive).
-This is because we only want to tightly pack the structures that will be sent over a network and no others
-*/
 #pragma pack(pop)
 
-// the lock-free queue of these structure
 typedef LFQueue<MEClientRequest> ClientRequestLFQueue;
-}  // namespace Exchange
+}

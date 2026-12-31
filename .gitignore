@@ -1,9 +1,7 @@
-# CMake build directories
 build/
 cmake-build-release/
 cmake-build-debug/
 
-# CMake / Ninja / compiled artifacts
 CMakeFiles/
 CMakeCache.txt
 build.ninja
@@ -13,17 +11,12 @@ cmake_install.cmake
 *.a
 exchange_main
 
-# Compiled executables
 dummy
 
-# Generated assembly files
 *.s
 
-# Hidden files I made
 .temp
 .formatter.sh
-
-
 
 /logs/
 *.log

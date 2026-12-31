@@ -11,15 +11,13 @@ namespace Trading {
     logger_->log("%:% %() % OrderBook\n%\n", __FILE__, __LINE__, __FUNCTION__,
                  Common::getCurrentTimeStr(&time_str_), toString(false, true));
 
-    // resets the internal data members
     trade_engine_ = nullptr;
     bids_by_price_ = asks_by_price_ = nullptr;
     oid_to_order_.fill(nullptr);
   }
 
-  
   auto MarketOrderBook::onMarketUpdate(const Exchange::MEMarketUpdate *market_update) noexcept -> void {
-    // both represent if BBO will need to be updated because of this market update
+
     const auto bid_updated = (bids_by_price_ && market_update->side_ == Side::BUY && market_update->price_ >= bids_by_price_->price_);
     const auto ask_updated = (asks_by_price_ && market_update->side_ == Side::SELL && market_update->price_ <= asks_by_price_->price_);
 
@@ -45,19 +43,19 @@ namespace Trading {
       }
         break;
       case Exchange::MarketUpdateType::TRADE: {
-        // trade messages do not update the order book in our market data protocol, so the subsequent code after this switch case does not need to be executed
+
         trade_engine_->onTradeUpdate(market_update, this);
         return;
       }
         break;
-      // the book needs to be cleared because we dropped a packet and are recovering from the snapshot stream
+
       case Exchange::MarketUpdateType::CLEAR: {
         for (auto &order: oid_to_order_) {
-          // deallocate all the valid MarketOrder objects in the book
+
           if (order)
             order_pool_.deallocate(order);
         }
-        // setting each entry to nullptr to represent an empty book
+
         oid_to_order_.fill(nullptr);
 
         if(bids_by_price_) {
@@ -75,13 +73,13 @@ namespace Trading {
         bids_by_price_ = asks_by_price_ = nullptr;
       }
         break;
-      //The MarketOrderBook class does not need to handle INVALID, SNAPSHOT_START, and SNAPSHOT_END MarketUpdateTypes, so it does nothing with those messages
+
       case Exchange::MarketUpdateType::INVALID:
       case Exchange::MarketUpdateType::SNAPSHOT_START:
       case Exchange::MarketUpdateType::SNAPSHOT_END:
         break;
     }
-    // use the two boolean flags passed to it to decide if it needs to update the bid side or the ask side BBO values
+
     START_MEASURE(Trading_MarketOrderBook_updateBBO);
     updateBBO(bid_updated, ask_updated);
     END_MEASURE(Trading_MarketOrderBook_updateBBO, (*logger_));
@@ -89,7 +87,6 @@ namespace Trading {
     logger_->log("%:% %() % % %", __FILE__, __LINE__, __FUNCTION__,
                  Common::getCurrentTimeStr(&time_str_), market_update->toString(), bbo_.toString());
 
-    // it notifies the TradeEngine engine that the order book was updated
     trade_engine_->onOrderBookUpdate(market_update->ticker_id_, market_update->price_, market_update->side_, this);
   }
 

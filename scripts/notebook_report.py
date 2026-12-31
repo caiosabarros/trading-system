@@ -1,4 +1,3 @@
-"""Render the performance notebook's charts offline without a notebook server."""
 import argparse
 import ast
 import json
@@ -24,7 +23,6 @@ if run is None:
         parser.error('No local run found')
     run = latest.parent
 
-# Read configuration without executing arbitrary notebook cells.
 book = json.loads((root / 'notebooks/perf_analysis.ipynb').read_text())
 settings = {}
 for cell in book['cells']:
@@ -51,7 +49,6 @@ for pattern in ('exchange*.log', f'*_{args.client}.log'):
                 if len(parts) == 4 and parts[1] in records and parts[3].isdigit():
                     records[parts[1]].append((parts[0], parts[2], int(parts[3])))
 
-
 def frame(kind):
     df = pd.DataFrame(records[kind], columns=['timestamp', 'tag', 'latency'])
     df = df[df.timestamp.str.fullmatch(r'\d{2}:\d{2}:\d{2}\.\d{9}')]
@@ -61,12 +58,10 @@ def frame(kind):
         parser.error(f'No valid {kind} records')
     return df
 
-
 rdtsc, ttt = frame('RDTSC'), frame('TTT')
 rdtsc = rdtsc.assign(latency=rdtsc.latency / settings["TSC_GHZ"])
 charts = []
 index = []
-
 
 def chart(name, data, hop=False):
     data = data[data.latency > 0]
@@ -98,7 +93,6 @@ def chart(name, data, hop=False):
                               config={'displaylogo': False}, div_id=f'plot{number}'))
     charts.append('</article>')
 
-
 charts.append('<h2>01 / Internal function latency · RDTSC</h2>')
 for tag, data in rdtsc.groupby('tag', sort=False):
     chart(tag, data)
@@ -108,7 +102,7 @@ the destination, as in the notebook. Consecutive destination events can contribu
 Without message IDs these estimates cannot establish per-order transit times.</p>""")
 for source, destination in settings['HOPS']:
     pair = ttt[ttt.tag.isin([source, destination])].copy()
-    # Difference integer nanosecond timestamps before scaling to avoid float rounding.
+
     pair = pair.assign(latency=pair.latency.diff())
     chart(f'{source} -> {destination}', pair[pair.tag == destination], hop=True)
 

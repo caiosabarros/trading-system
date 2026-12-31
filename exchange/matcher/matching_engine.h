@@ -7,7 +7,6 @@
 #include "order_server/client_request.h"
 #include "order_server/client_response.h"
 
-// TODO: understand this
 #include "me_order_book.h"
 
 namespace Exchange {
@@ -77,7 +76,6 @@ class MatchingEngine final {
     }
   }
 
-  // Deleted default, copy & move constructors and assignment-operators.
   MatchingEngine() = delete;
 
   MatchingEngine(const MatchingEngine&) = delete;
@@ -95,22 +93,9 @@ class MatchingEngine final {
   ClientResponseLFQueue* outgoing_ogw_responses_ = nullptr;
   MEMarketUpdateLFQueue* outgoing_md_updates_ = nullptr;
 
-  // TODO: atomic memory relaxed is better since it will be accessed by different threads?
-  /*
-SUGGESTED:
-// Compiles to the exact same machine instructions as volatile bool on x86-64,
-// while being 100% compliant with the C++ memory model:
-std::atomic<bool> run_{false};
-
-// In run():
-while (run_.load(std::memory_order_relaxed)) { ... }
-
-// In stop():
-run_.store(false, std::memory_order_relaxed);
-  */
   volatile bool run_ = false;
 
   std::string time_str_;
   Logger logger_;
 };
-}  // namespace Exchange
+}

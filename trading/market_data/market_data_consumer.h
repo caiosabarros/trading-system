@@ -33,7 +33,6 @@ namespace Trading {
       run_ = false;
     }
 
-    // Deleted default, copy & move constructors and assignment-operators.
     MarketDataConsumer() = delete;
 
     MarketDataConsumer(const MarketDataConsumer &) = delete;
@@ -57,10 +56,7 @@ namespace Trading {
     bool in_recovery_ = false;
     const std::string iface_, snapshot_ip_;
     const int snapshot_port_;
-    // Note that std::map is not efficient for a wide range of reasons – the internal data structure is Red Black Tree, which has an asymptotic insertion performance of O(log(N)) and causes dynamic memory allocations, etc. 
-    // However, we make an exception in this case because snapshot recovery is expected to be extremely rare, and when the MarketDataConsumer class is recovering from the snapshot stream, 
-    // trading is generally paused inside the client’s trading application since it does not have an accurate view of the state of the order book.
-    // Additionally, the snapshot stream is delayed and throttled from the exchange’s side, so the snapshot synchronization process itself is not required to be low latency.
+
     typedef std::map<size_t, Exchange::MEMarketUpdate> QueuedMarketUpdates;
     QueuedMarketUpdates snapshot_queued_msgs_, incremental_queued_msgs_;
 
@@ -75,4 +71,3 @@ namespace Trading {
     auto checkSnapshotSync() -> void;
   };
 }
-

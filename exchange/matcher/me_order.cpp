@@ -17,4 +17,4 @@ auto MEOrder::toString() const -> std::string {
 
   return ss.str();
 }
-}  // namespace Exchange
+}

@@ -1,4 +1,3 @@
-"""Build an offline HTML performance report for one local simulation."""
 import argparse
 import hashlib
 import re

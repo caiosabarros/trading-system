@@ -9,13 +9,13 @@ using namespace Common;
 namespace Exchange {
   enum class MarketUpdateType : uint8_t {
     INVALID = 0,
-    CLEAR = 1, // used to notify clients that they should clear/empty the order book on their end
+    CLEAR = 1,
     ADD = 2,
     MODIFY = 3,
     CANCEL = 4,
     TRADE = 5,
-    SNAPSHOT_START = 6, // a snapshot message is starting
-    SNAPSHOT_END = 7 // all updates in the snapshot update have been delivered
+    SNAPSHOT_START = 6,
+    SNAPSHOT_END = 7
   };
 
   inline std::string marketUpdateTypeToString(MarketUpdateType type) {
@@ -68,9 +68,8 @@ namespace Exchange {
     }
   };
 
-  // MDPMarketUpdate is simply MEMarketUpdate with a leading seq_num_ field
   struct MDPMarketUpdate {
-    size_t seq_num_ = 0; // used by the market data consumers in the market participants’ trading systems to detect gaps in market updates
+    size_t seq_num_ = 0;
     MEMarketUpdate me_market_update_;
 
     auto toString() const {
@@ -85,7 +84,7 @@ namespace Exchange {
   };
 
 #pragma pack(pop)
-  // declared here, but they will be available by the main exchange file through files that include this header file
+
   typedef Common::LFQueue<Exchange::MEMarketUpdate> MEMarketUpdateLFQueue;
   typedef Common::LFQueue<Exchange::MDPMarketUpdate> MDPMarketUpdateLFQueue;
 }

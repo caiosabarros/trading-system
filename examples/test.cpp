@@ -16,8 +16,6 @@ int main() {
 
   ASSERT(x == 5, "!wrong");
 
-  // ASSERT(x == 7, "x is different!");
-
   FATAL("International Error");
 
   return 0;

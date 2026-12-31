@@ -18,30 +18,28 @@ namespace Trading {
 
     auto onMarketUpdate(const Exchange::MEMarketUpdate *market_update) noexcept -> void;
 
-    // Additional utility method called setTradeEngine(), which is a better method to set the trade_engine_ variable with an instance of a TradeEngine object
     auto setTradeEngine(TradeEngine *trade_engine) {
       trade_engine_ = trade_engine;
     }
 
     auto updateBBO(bool update_bid, bool update_ask) noexcept {
-      // check whether we need to update the bid side
+
       if(update_bid) {
-        // check whether there exists a current best bid (i.e. != nullptr)
+
         if(bids_by_price_) {
           bbo_.bid_price_ = bids_by_price_->price_;
-          // first assign it qty_ of the first order at that price level
+
           bbo_.bid_qty_ = bids_by_price_->first_mkt_order_->qty_;
-          // linearly iterate over all the orders at that price level by following the next_order_ pointers until we wrap around, i.e. the next_order_ points to the first_mkt_order_ object
-          // TODO: he linear iteration is slightly inefficient and can be improved for example by tracking and updating these values during the processing of the MEMarketUpdate messages itself, but we leave that (simple) exercise up to the interested reader
+
           for(auto order = bids_by_price_->first_mkt_order_->next_order_; order != bids_by_price_->first_mkt_order_; order = order->next_order_)
             bbo_.bid_qty_ += order->qty_;
         }
-        else { // side is empty
+        else {
           bbo_.bid_price_ = Price_INVALID;
           bbo_.bid_qty_ = Qty_INVALID;
         }
       }
-      // The handling for the ask side of the BBO is identical to the handling for the bid side
+
       if(update_ask) {
         if(asks_by_price_) {
           bbo_.ask_price_ = asks_by_price_->price_;
@@ -62,7 +60,6 @@ namespace Trading {
 
     auto toString(bool detailed, bool validity_check) const -> std::string;
 
-    // Deleted default, copy & move constructors and assignment-operators.
     MarketOrderBook() = delete;
 
     MarketOrderBook(const MarketOrderBook &) = delete;
@@ -78,27 +75,20 @@ namespace Trading {
 
     TradeEngine *trade_engine_ = nullptr;
 
-    // used to track MarketOrder objects by OrderId
     OrderHashMap oid_to_order_;
 
-    // orders_at_price_pool_, is used to allocate and deallocate MarketOrdersAtPrice objects
     MemPool<MarketOrdersAtPrice> orders_at_price_pool_;
-    // we need this structure to maintain all the orders with the same price and side attribute and arrange them in FIFO order.  
-    // represent the doubly linked list of bids sorted by price
+
     MarketOrdersAtPrice *bids_by_price_ = nullptr;
-    // ask prices sorted by price
+
     MarketOrdersAtPrice *asks_by_price_ = nullptr;
 
     OrdersAtPriceHashMap price_orders_at_price_;
 
-    // order_pool_ for MarketOrder objects and orders_at_price_pool_ for MarketOrdersAtPrice objects, are to be used to allocate and deallocate these objects as needed
-    // used to allocate and deallocate MarketOrder objects
     MemPool<MarketOrder> order_pool_;
 
-    // used to compute and maintain a BBO-view of the order book when there are updates and provided to any components that require it
     BBO bbo_;
 
-    // logging purposes
     std::string time_str_;
     Logger *logger_ = nullptr;
 
@@ -134,7 +124,7 @@ namespace Trading {
             target = target->next_entry_;
         }
 
-        if (add_after) { // add new_orders_at_price after target.
+        if (add_after) {
           if (target == best_orders_by_price) {
             target = best_orders_by_price->prev_entry_;
           }
@@ -142,7 +132,7 @@ namespace Trading {
           target->next_entry_->prev_entry_ = new_orders_at_price;
           new_orders_at_price->next_entry_ = target->next_entry_;
           target->next_entry_ = new_orders_at_price;
-        } else { // add new_orders_at_price before target.
+        } else {
           new_orders_at_price->prev_entry_ = target->prev_entry_;
           new_orders_at_price->next_entry_ = target;
           target->prev_entry_->next_entry_ = new_orders_at_price;
@@ -163,7 +153,7 @@ namespace Trading {
       const auto best_orders_by_price = (side == Side::BUY ? bids_by_price_ : asks_by_price_);
       auto orders_at_price = getOrdersAtPrice(price);
 
-      if (orders_at_price->next_entry_ == orders_at_price) [[unlikely]] { // empty side of book.
+      if (orders_at_price->next_entry_ == orders_at_price) [[unlikely]] {
         (side == Side::BUY ? bids_by_price_ : asks_by_price_) = nullptr;
       } else {
         orders_at_price->prev_entry_->next_entry_ = orders_at_price->next_entry_;
@@ -184,9 +174,9 @@ namespace Trading {
     auto removeOrder(MarketOrder *order) noexcept -> void {
       auto orders_at_price = getOrdersAtPrice(order->price_);
 
-      if (order->prev_order_ == order) { // only one element.
+      if (order->prev_order_ == order) {
         removeOrdersAtPrice(order->side_, order->price_);
-      } else { // remove the link.
+      } else {
         const auto order_before = order->prev_order_;
         const auto order_after = order->next_order_;
         order_before->next_order_ = order_after;
@@ -224,6 +214,5 @@ namespace Trading {
     }
   };
 
-  // a hash map from TickerId to MarketOrderBook objects of the ME_MAX_TICKERS size
   typedef std::array<MarketOrderBook *, ME_MAX_TICKERS> MarketOrderBookHashMap;
 }
