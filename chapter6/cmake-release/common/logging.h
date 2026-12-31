@@ -41,6 +41,13 @@ struct LogElement {
 
 class Logger final {
  public:
+  // Single producer can reserve space before timing a batch of character writes.
+  void waitForSpace(size_t count) const noexcept {
+    ASSERT(count <= LOG_QUEUE_SIZE, "Log entry exceeds queue capacity");
+    while (queue_.size() > LOG_QUEUE_SIZE - count)
+      std::this_thread::yield();
+  }
+
   auto flushQueue() noexcept {
     while (running_) {
       for (auto next = queue_.getNextToRead(); queue_.size() && next; next = queue_.getNextToRead()) {

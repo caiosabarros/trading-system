@@ -31,3 +31,5 @@ file(GLOB TRADING_SOURCES CONFIGURE_DEPENDS trading/*/*.cpp)
 add_executable(trading_main trading/trading_main.cpp ${TRADING_SOURCES})
 target_include_directories(trading_main PRIVATE trading)
 target_link_libraries(trading_main PRIVATE libcommon Threads::Threads)
+
+add_subdirectory(benchmarks)

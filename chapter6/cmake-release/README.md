@@ -27,6 +27,18 @@ The report shows exchange activity, operation durations in RDTSC ticks, and TTT 
 
 For a project submission, copy the HTML out of the Git-ignored `logs/` directory. Keep the original logs with the run so you can verify the checksums in the report.
 
+## Generate the notebook charts
+
+Open the HTML in `reports/` directly in a browser. Plotly is embedded, so viewing the report works offline. To regenerate it from the latest run with temporary dependencies, use
+
+```bash
+uv run --no-project --with pandas --with plotly python scripts/notebook_report.py
+```
+
+The default client is 5. To select another run or client, append the run directory and `--client 1` for client 1. The script reads the TSC frequency and ordered hop list from `notebooks/perf_analysis.ipynb`. It writes a separate HTML file per run and client.
+
+The charts follow the notebook's percentile filtering and rolling mean. For each TTT pair, the script subtracts adjacent integer timestamps in the merged stream and keeps positive differences ending at the destination. This can include consecutive destination events, so treat these as estimates.
+
 ## Tested machine
 
 | Resource | Configuration |
@@ -172,4 +184,275 @@ T12_OrderGateway_TCP_write – the time when OrderGateway writes a client reques
 Run the trading engine and the trading exchange in different computers - 
 exchange on Google Cloud, for example, trading engine locally.
 
+- [ ] Blog detailing my experience with the book. Show overall summary,
+then, when explanining the findings, show:
+28 · T3_MatchingEngine_LFQueue_read -> T4t_MatchingEngine_LFQueue_write
+
+The Logger benchmark uses the string optimization, for example.
+
+```shell
+$ ./cmake-build-release/benchmarks/logger_benchmark
+Set core affinity for Common/Logger logger_benchmark_original.log 129244174739136 to -1
+ORIGINAL LOGGER 22919 CLOCK CYCLES PER OPERATION.
+23:23:25.226426249 Flushing and closing Logger for logger_benchmark_original.log
+23:23:25.227261581 Logger for logger_benchmark_original.log exiting.
+OPTIMIZED LOGGER 60 CLOCK CYCLES PER OPERATION.
+```
+
+Here's some explanation of the logger benchmark improvement:
+
+"""
+What's the main change? Instead of going through each letter, the new logger grabs a whole word at once? Use the example string: "Hello World"
+
+Exactly! Except that your optimized logger grabs the entire string at once, including spaces.
+
+Consider:
+
+logger->log("%\n", "Hello World");
+
+### Original logger
+
+auto pushValue(const char* value) noexcept {
+  while (*value) {
+    pushValue(*value);
+    ++value;
+  }
+}
+
+It iterates through every character and pushes each one individually into the lock-free queue.
+
+Lock-Free Queue
+┌───┬───┬───┬───┬───┬───┬───┬───┬───┬───┬───┬────┐
+│ H │ e │ l │ l │ o │   │ W │ o │ r │ l │ d │ \n │
+└───┴───┴───┴───┴───┴───┴───┴───┴───┴───┴───┴────┘
+
+12 queue writes and 12 queue reads.
+
+### Optimized logger
+
+auto pushValue(const char *value) noexcept {
+  LogElement l{LogType::STRING, {.s = {}}};
+  strncpy(l.u_.s, value, sizeof(l.u_.s) - 1);
+  pushValue(l);
+}
+
+It copies the entire string into a single LogElement and pushes that element into the queue.
+
+Lock-Free Queue
+┌─────────────────┬────┐
+│   Hello World   │ \n │
+└─────────────────┴────┘
+
+2 queue writes and 2 queue reads.
+
+### Why is this faster?
+
+Every queue write involves operations such as:
+
+- Accessing the next available queue element.
+- Updating the atomic write index.
+- Incrementing the atomic element counter.
+- Potential cache synchronization between producer and consumer threads.
+
+Your optimization significantly reduces these operations.
+
+| Metric | Original | Optimized |
+|---|---:|---:|
+| Queue writes | 12 | 2 |
+| Queue reads | 12 | 2 |
+| Total queue operations | 24 | 4 |
+| Queue operation reduction | — | 83.33% |
+
+Both produce exactly the same output:
+
+Hello World
+
+The trade-off is memory consumption. Each optimized LogElement now reserves space for 256 characters, even when logging a single character or integer. Additionally, your current strncpy implementation truncates strings longer than 255 characters.
+
+The fundamental optimization is reducing synchronization overhead by batching characters into a single queue element.
+  Worked for 13s • 23:28
+
+Why does it separate the string from the \n character? Also, why is the size fixed in 256? Isn't the purpose of the union to use the size of the biggest character only.
+
+### 1. Why is \n separated from the string?
+
+Because of how your log() method parses the format string.
+
+Consider:
+
+logger->log("%\n", "Hello World");
+
+You are passing two distinct arguments:
+
+"%\n"           // Format string
+"Hello World"   // Value to substitute
+
+When your logger encounters %, it executes:
+
+pushValue(value);
+log(s + 1, args...);
+
+The first line pushes "Hello World" as a STRING. The second recursively processes the remaining format string, which contains \n, pushing it as a CHAR.
+
+Queue
+┌─────────────────┬─────────┐
+│   Hello World   │   \n    │
+│     STRING      │  CHAR   │
+└─────────────────┴─────────┘
+
+However, if you wrote:
+
+logger->log("%", "Hello World\n");
+
+You would get:
+
+Queue
+┌───────────────────┐
+│   Hello World\n   │
+│      STRING       │
+└───────────────────┘
+
+One queue write instead of two.
+
+### 2. Why is the size fixed at 256?
+
+Your understanding of unions is almost correct. A union occupies enough memory to accommodate its largest member, subject to alignment requirements.
+
+Your union looks approximately like this:
+
+union {
+    char c;                 // 1 byte
+    int i;                  // 4 bytes
+    long l;                 // 8 bytes
+    long long ll;           // 8 bytes
+    unsigned u;             // 4 bytes
+    unsigned long ul;       // 8 bytes
+    unsigned long long ull; // 8 bytes
+    float f;                // 4 bytes
+    double d;               // 8 bytes
+    char s[256];            // 256 bytes
+} u_;
+
+The largest member is char s[256].
+
+Therefore, the union occupies 256 bytes, regardless of which member is currently active.
+
+#### When storing an integer
+
+┌─────────┬────────────────────────────────────┐
+│ 4 bytes │          252 unused bytes          │
+└─────────┴────────────────────────────────────┘
+
+#### When storing "Hello World"
+
+┌─────────────────┬────┬───────────────────────┐
+│   Hello World   │ \0 │   244 unused bytes    │
+└─────────────────┴────┴───────────────────────┘
+
+The union allows all members to share the same memory location. Its allocated size doesn't dynamically shrink depending on the active member.
+
+### 3. What does this mean for your logger?
+
+On your 64-bit machine, the expected sizes are:
+
+| Component | Original | Optimized |
+|---|---:|---:|
+| LogType | 1 byte | 1 byte |
+| Alignment padding | 7 bytes | 7 bytes |
+| Union | 8 bytes | 256 bytes |
+| sizeof(LogElement) | 16 bytes | 264 bytes |
+
+Each optimized queue element is therefore 16.5 times larger.
+
+### 4. Why specifically 256?
+
+It's a design choice. You could use 32, 64, 128, 256, or 512 bytes.
+
+A better approach for your application might be to use a smaller fixed-size buffer and split longer strings into multiple queue elements.
+
+For example, with a 64-byte buffer and a 128-character message:
+
+| Implementation | String queue writes |
+|---|---:|
+| Original | 128 |
+| Optimized (char[64], null-terminated chunks) | 3 |
+| Optimized (char[256]) | 1 |
+
+This is a classic low-latency engineering trade-off between memory footprint, cache efficiency, and synchronization overhead.
+  Worked for 19s • 23:30
+
+union {
+    char c;                 // 1 byte
+    int i;                  // 4 bytes
+    long l;                 // 8 bytes
+    long long ll;           // 8 bytes
+    unsigned u;             // 4 bytes
+    unsigned long ul;       // 8 bytes
+    unsigned long long ull; // 8 bytes
+    float f;                // 4 bytes
+    double d;               // 8 bytes
+    char s[256];            // 256 bytes
+} u_;``` Wouldn't the char c be disposable? I mean, a char c fits inside a 256 length.
+
+Yes! You could remove char c and use s[0] to store individual characters.
+
+However, you wouldn't save any memory, because all union members already share the same memory location.
+
+### Current implementation
+
+union {
+    char c;
+    int i;
+    double d;
+    char s[256];
+} u_;
+
+All members start at the same address:
+
+Memory offset
+         0       1       2       3             255
+         ┌───────┬───────┬───────┬───────┬───────┐
+char c   │       │
+int i    │                               │
+double d │          8 bytes ...                  ...
+char s   │             256 bytes                 │
+         └───────┴───────┴───────┴───────┴───────┘
+
+### Without char c
+
+You could replace:
+
+pushValue(LogElement{LogType::CHAR, {.c = value}});
+
+With:
+
+pushValue(LogElement{LogType::CHAR, {.s = {value}}});
+
+And replace:
+
+file_ << next->u_.c;
+
+With:
+
+file_ << next->u_.s[0];
+
+Both implementations occupy the same amount of memory.
+
+| Implementation | Union size |
+|---|---:|
+| With char c | 256 bytes |
+| Without char c | 256 bytes |
+
+### Should you remove it?
+
+I'd keep it for three reasons:
+
+- Readability: .c clearly communicates that you're storing a character.
+- Type semantics: It maintains a direct mapping between LogType::CHAR and its corresponding union member.
+- Initialization cost: .s = {value} also zero-initializes the remaining 255 characters, potentially introducing unnecessary work.
+
+Technically, you could also remove every other union member and store everything inside char s[256] using std::memcpy. But that would complicate the implementation without reducing its memory footprint.
+
+Keeping char c costs you zero additional bytes.
+"""
 
