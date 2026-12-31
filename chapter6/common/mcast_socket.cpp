@@ -33,6 +33,7 @@ namespace Common {
 
     // Publish market data in the send buffer to the multicast stream.
     if (next_send_valid_index_ > 0) {
+      // This ::send is the OS-level send
       ssize_t n = ::send(socket_fd_, outbound_data_.data(), next_send_valid_index_, MSG_DONTWAIT | MSG_NOSIGNAL);
 
       logger_.log("%:% %() % send socket:% len:%\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_), socket_fd_, n);
