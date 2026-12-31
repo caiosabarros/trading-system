@@ -39,7 +39,7 @@ class MEOrderBook final {
 
   MatchingEngine* matching_engine_ = nullptr;
 
-  ClientOrderHashMap cid_oid_to_order_;
+  ClientOrderHashMap cid_oid_to_order_{};
 
   MemPool<MEOrdersAtPrice> orders_at_price_pool_;
 
@@ -47,7 +47,7 @@ class MEOrderBook final {
 
   MEOrdersAtPrice* asks_by_price_ = nullptr;
 
-  OrdersAtPriceHashMap price_orders_at_price_;
+  OrdersAtPriceHashMap price_orders_at_price_{};
 
   MemPool<MEOrder> order_pool_;
 
