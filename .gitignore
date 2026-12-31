@@ -24,3 +24,9 @@ dummy
 .formatter.sh
 
 
+
+/logs/
+*.log
+*.swp
+__pycache__/
+.venv/
