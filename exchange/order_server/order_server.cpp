@@ -1,4 +1,5 @@
 #include "order_server.h"
+#include "common/cpu_affinity.h"
 
 namespace Exchange {
   OrderServer::OrderServer(ClientRequestLFQueue *client_requests, ClientResponseLFQueue *client_responses, const std::string &iface, int port)
@@ -23,7 +24,8 @@ namespace Exchange {
     run_ = true;
     tcp_server_.listen(iface_, port_);
 
-    ASSERT(Common::createAndStartThread(-1, "Exchange/OrderServer", [this]() { run(); }) != nullptr, "Failed to start OrderServer thread.");
+    const int cpu = Common::configuredCpu("TRADING_SERVER_CPU");
+    ASSERT(Common::createAndStartThread(cpu, "Exchange/OrderServer", [this]() { run(); }) != nullptr, "Failed to start OrderServer thread.");
   }
 
   auto OrderServer::stop() -> void {

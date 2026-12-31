@@ -1,4 +1,5 @@
 #include "matching_engine.h"
+#include "common/cpu_affinity.h"
 
 // TODO: understand this
 namespace Exchange {
@@ -28,7 +29,8 @@ MatchingEngine::~MatchingEngine() {
 
 auto MatchingEngine::start() -> void {
   run_ = true;
-  ASSERT(Common::createAndStartThread(-1, "Exchange/MatchingEngine", [this]() { run(); }) != nullptr, "Failed to start MatchingEngine thread.");
+  const int cpu = Common::configuredCpu("TRADING_MATCH_CPU");
+  ASSERT(Common::createAndStartThread(cpu, "Exchange/MatchingEngine", [this]() { run(); }) != nullptr, "Failed to start MatchingEngine thread.");
 }
 
 auto MatchingEngine::stop() -> void {
