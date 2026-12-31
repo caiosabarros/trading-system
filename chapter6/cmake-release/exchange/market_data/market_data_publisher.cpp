@@ -21,17 +21,21 @@ namespace Exchange {
       // First, it drains the outgoing_md_updates_ queue by reading any new MEMarketDataUpdates published by the matching engine
       for (auto market_update = outgoing_md_updates_->getNextToRead();
            outgoing_md_updates_->size() && market_update; market_update = outgoing_md_updates_->getNextToRead()) {
+        TTT_MEASURE(T5_MarketDataPublisher_LFQueue_read,
+          logger_);
         logger_.log("%:% %() % Sending seq:% %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_), next_inc_seq_num_,
                     market_update->toString().c_str());
 
         //  it needs to write out the message in the MDPMarketUpdate format,
         // which is just a sequence number followed by a MEMarketUpdate message.
+        START_MEASURE(Exchange_McastSocket_send);
         incremental_socket_.send(&next_inc_seq_num_, sizeof(next_inc_seq_num_));
         incremental_socket_.send(market_update, sizeof(MEMarketUpdate));
+        END_MEASURE(Exchange_McastSocket_send, logger_);
 
         // updates index
         outgoing_md_updates_->updateReadIndex();
-
+        TTT_MEASURE(T6_MarketDataPublisher_UDP_write, logger_);
         /*
           Write the same incremental update it wrote to the socket to the snapshot_md_updates_ LFQueue
           to inform the SnapshotSynthesizer component about the new incremental update

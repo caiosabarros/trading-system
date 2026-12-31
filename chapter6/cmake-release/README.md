@@ -103,7 +103,59 @@ $ ./cmake-build-release/trading_main  1 MAKER 100 0.6 150 300 -100 60 0.6 150 
 
 One other important note is that the exchange_main application has 10 threads, and each trading_main application has 8 threads. The Logger threads, which are many of these threads (five for exchange_main and four for trading_main), as well as the thread for the main() method (one each for exchange_main and trading_main), are not CPU-intensive and sleep for most of their runtime. The optimal setup would need a lot of cores for the entire ecosystem, which is common for production trading servers used for electronic trading. On these production-grade trading servers, we would be able to assign a CPU core to each of the remaining critical threads (four for exchange_main and three for trading_main). Since we are not sure which server we run on, we intentionally avoid setting affinity on those threads. If CPU and/or memory resources are limited on your system, our advice would be to reduce the number of trading clients launched in the run_clients.sh script.
 
+## Chapter 11: Measurement
+The first performance measurement utility we add does not directly measure the time itself but, instead, 
+measures how many CPU clock cycles elapse between two spots in our code base. 
+This is achieved by reading the value of the Time Stamp Counter (TSC), a 64-bit register containing the number of CPU cycles. 
+We will execute an assembly instruction, rdtsc, to fetch and return this value, which returns this in the form of two 32-bit values that we will convert into a single 64-bit value. 
+We can use these rdtsc values as is to measure/compare performance if we do not really care about converting them into time units. 
+The other option is to convert this rdtsc value into time units, which is achieved by dividing this value by the system’s clock frequency, which is specified as the number of CPU clock cycles per second.
+
+the CPU clock frequency comes out to be around
+
+```shell
+$ cat /proc/cpuinfo | grep MHz
+```
+
+### Adding overhead due to instrumentation
+The first key point we want to make about measuring performance in practice is that it is important to consider that the measurement system itself is not zero-latency. What this means is that adding instrumentation into the path of the critical code base adds some extra latency. It is important to make sure that the instrumentation system/routine itself is extremely low-latency relative to the latency of the system it’s measuring. A hypothetical example is that if we are measuring something that takes a few microseconds, we need to make sure that the measurement routines take a few nanoseconds to not add too much overhead. One of the reasons we have the option of using rdtsc() to measure performance is that it is significantly faster than calling something such as std::chrono::system_clock::now() or clock_gettime(). That gives us the option of using rdtsc() if we are measuring a code block that has extremely low latency to add minimal overhead.
+
+### Understanding the limitations and reliability of RDTSC
+The second key point is regarding rdtsc(), which is not always very portable and can have reliability concerns depending on the platform. Another consideration with rdtsc() when converting it into time units is that CPU clock frequency can vary from core to core on a system, and using a static CPU clock frequency for the conversion is not always accurate.
+
+## Instrumentation - Chapter 11
+
+Exchange Side:
+
+(Picture)
+
+T1_OrderServer_TCP_read – the time when a client request is first read at the TCP socket in OrderServer
+T2_OrderServer_LFQueue_write – the time when a client request is written to LFQueue that connects to MatchingEngine
+T3_MatchingEngine_LFQueue_read – the time when MatchingEngine reads a client request from LFQueue
+T4_MatchingEngine_LFQueue_write – the time when the market update is written to the LFQueue connected to MarketDataPublisher
+T4t_MatchingEngine_LFQueue_write – the time when the client response is written to the LFQueue connected to OrderServer
+T5_MarketDataPublisher_LFQueue_read – the time when the market update is read from LFQueue
+T5t_OrderServer_LFQueue_read – the time when the client response is read from LFQueue
+T6_MarketDataPublisher_UDP_write – the time when the market update is written to the UDP socket in MarketDataPublisher
+T6t_OrderServer_TCP_write – the time when the client response is written to the TCP socket in OrderServer
+
+Trading Engine Side:
+
+(Picture)
+
+T7_MarketDataConsumer_UDP_read – the time when a market data update is read from the UDP socket in MarketDataConsumer
+T7t_OrderGateway_TCP_read – the time when a client response is read from the TCP socket in OrderGateway
+T8_MarketDataConsumer_LFQueue_write – the time when a market data update is written to the LFQueue connected to TradeEngine
+T8t_OrderGateway_LFQueue_write – the time when a client response is written to the LFQueue connected to TradeEngine
+T9_TradeEngine_LFQueue_read – the time when a market data update is read from the LFQueue from MarketDataConsumer
+T9t_TradeEngine_LFQueue_read – the time when a client response is read from the LFQueue from OrderGateway
+T10_TradeEngine_LFQueue_write – the time when a client request is written to the LFQueue connected to OrderGateway
+T11_OrderGateway_LFQueue_read – the time when OrderGateway reads a client request from the LFQueue from TradeEngine
+T12_OrderGateway_TCP_write – the time when OrderGateway writes a client request to the TCP socket
+
+
 ## TODO
 Run the trading engine and the trading exchange in different computers - 
 exchange on Google Cloud, for example, trading engine locally.
+
 

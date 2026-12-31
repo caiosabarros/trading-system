@@ -48,8 +48,9 @@ auto MEOrderBook::match(TickerId ticker_id, ClientId client_id, Side side, Order
     market_update_ = {MarketUpdateType::CANCEL, order->market_order_id_, ticker_id, order->side_,
                       order->price_, order_qty, Priority_INVALID};
     matching_engine_->sendMarketUpdate(&market_update_);
-
+    START_MEASURE(Exchange_MEOrderBook_removeOrder);
     removeOrder(order);
+    END_MEASURE(Exchange_MEOrderBook_removeOrder, (*logger_));
   } else { // modify it, if it was partially filled
     market_update_ = {MarketUpdateType::MODIFY, order->market_order_id_, ticker_id, order->side_,
                       order->price_, order->qty_, order->priority_};
@@ -66,8 +67,9 @@ auto MEOrderBook::checkForMatch(ClientId client_id, OrderId client_order_id, Tic
       if (price < ask_itr->price_) [[likely]] {
         break;
       }
-
+      START_MEASURE(Exchange_MEOrderBook_match);
       match(ticker_id, client_id, side, client_order_id, new_market_order_id, ask_itr, &leaves_qty);
+      END_MEASURE(Exchange_MEOrderBook_match, (*logger_));
     }
   }
   if (side == Side::SELL) {
@@ -76,8 +78,9 @@ auto MEOrderBook::checkForMatch(ClientId client_id, OrderId client_order_id, Tic
       if (price > bid_itr->price_) [[likely]] {
         break;
       }
-
+      START_MEASURE(Exchange_MEOrderBook_match);
       match(ticker_id, client_id, side, client_order_id, new_market_order_id, bid_itr, &leaves_qty);
+      END_MEASURE(Exchange_MEOrderBook_match, (*logger_));
     }
   }
 
@@ -88,15 +91,18 @@ auto MEOrderBook::add(ClientId client_id, OrderId client_order_id, TickerId tick
   const auto new_market_order_id = generateNewMarketOrderId();
   client_response_ = {ClientResponseType::ACCEPTED, client_id, ticker_id, client_order_id, new_market_order_id, side, price, 0, qty};
   matching_engine_->sendClientResponse(&client_response_);
-
+  START_MEASURE(Exchange_MEOrderBook_checkForMatch);
   const auto leaves_qty = checkForMatch(client_id, client_order_id, ticker_id, side, price, qty, new_market_order_id);
-
+  END_MEASURE(Exchange_MEOrderBook_checkForMatch, (*logger_));
   if (leaves_qty) [[likely]] {
     const auto priority = getNextPriority(price);
 
     auto order = order_pool_.allocate(ticker_id, client_id, client_order_id, new_market_order_id, side, price, leaves_qty, priority, nullptr,
                                       nullptr);
+
+    START_MEASURE(Exchange_MEOrderBook_addOrder);
     addOrder(order);
+    END_MEASURE(Exchange_MEOrderBook_addOrder, (*logger_));
 
     market_update_ = {MarketUpdateType::ADD, new_market_order_id, ticker_id, side, price, leaves_qty, priority};
     matching_engine_->sendMarketUpdate(&market_update_);
@@ -121,7 +127,9 @@ auto MEOrderBook::cancel(ClientId client_id, OrderId order_id, TickerId ticker_i
     market_update_ = {MarketUpdateType::CANCEL, exchange_order->market_order_id_, ticker_id, exchange_order->side_, exchange_order->price_, 0,
                       exchange_order->priority_};
 
+    START_MEASURE(Exchange_MEOrderBook_removeOrder);
     removeOrder(exchange_order);
+    END_MEASURE(Exchange_MEOrderBook_removeOrder, (*logger_));
 
     matching_engine_->sendMarketUpdate(&market_update_);
   }

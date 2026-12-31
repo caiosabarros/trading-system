@@ -54,6 +54,7 @@ namespace Exchange {
         auto next_write = incoming_requests_->getNextToWriteTo();
         // push_back() is not thread-safe and it allocates memory dinamically
         *next_write = std::move(client_request.request_);
+        TTT_MEASURE(T2_OrderServer_LFQueue_write, (*logger_));
         incoming_requests_->updateWriteIndex();
       }
 
