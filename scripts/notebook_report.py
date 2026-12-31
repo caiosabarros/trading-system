@@ -14,6 +14,7 @@ from plotly.offline import get_plotlyjs
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('run', type=Path, nargs='?')
+parser.add_argument('--baseline', type=Path, help='compare raw RDTSC percentiles with another run on this host')
 parser.add_argument('--client', type=int, default=5)
 args = parser.parse_args()
 run = args.run
@@ -39,17 +40,60 @@ for cell in book['cells']:
             if key in ('TSC_GHZ', 'HOPS'):
                 settings[key] = ast.literal_eval(node.value)
 
-records = {'RDTSC': [], 'TTT': []}
-for pattern in ('exchange*.log', f'*_{args.client}.log'):
-    paths = sorted(run.glob(pattern))
-    if not paths:
-        parser.error(f'No {pattern} in {run}')
-    for path in paths:
-        with path.open(errors='replace') as log:
-            for line in log:
-                parts = line.split()
-                if len(parts) == 4 and parts[1] in records and parts[3].isdigit():
-                    records[parts[1]].append((parts[0], parts[2], int(parts[3])))
+def load_records(directory):
+    records = {'RDTSC': [], 'TTT': []}
+    for pattern in ('exchange*.log', f'*_{args.client}.log'):
+        paths = sorted(directory.glob(pattern))
+        if not paths:
+            parser.error(f'No {pattern} in {directory}')
+        for path in paths:
+            with path.open(errors='replace') as log:
+                for line in log:
+                    parts = line.split()
+                    if len(parts) == 4 and parts[1] in records and parts[3].isdigit():
+                        records[parts[1]].append((parts[0], parts[2], int(parts[3])))
+    return records
+
+
+def compare_runs(control, candidate):
+    def stats(rows):
+        samples = {}
+        for _, tag, ticks in rows:
+            samples.setdefault(tag, []).append(ticks)
+        result = {}
+        for tag, values in samples.items():
+            values.sort()
+            n = len(values)
+            result[tag] = [n] + [values[(q * n - 1) // 100] for q in (50, 95, 99)]
+        return result
+
+    before, after = stats(control['RDTSC']), stats(candidate['RDTSC'])
+    if not before:
+        parser.error('No RDTSC observations in baseline')
+    rows = []
+    for tag in sorted(before.keys() | after.keys()):
+        cells = []
+        for i in range(4):
+            values = [data[tag][i] if tag in data else None for data in (before, after)]
+            cells.extend(f'<td>{v:,}</td>' if v is not None else '<td>—</td>' for v in values)
+            if i:
+                a, b = values
+                change = f'{100 * (b - a) / a:+.1f}%' if a and b is not None else '—'
+                cells.append(f'<td><b>{change}</b></td>')
+        rows.append(f'<tr><th>{escape(tag)}</th>{"".join(cells)}</tr>')
+    return f'''<section><h2>Run comparison · TSC ticks</h2>
+    <p>A = {escape(args.baseline.name)} (baseline) · B = {escape(run.name)} (charted below).
+    All recorded RDTSC samples, nearest-rank percentiles. Negative changes indicate fewer ticks.
+    Counts may vary with packet batching. A dash means missing data or an undefined change.</p>
+    <div style="overflow:auto"><table><thead>
+    <tr><th>Function</th><th colspan="2">Samples</th><th colspan="3">P50</th>
+    <th colspan="3">P95</th><th colspan="3">P99</th></tr>
+    <tr><th></th><th>A</th><th>B</th>{'<th>A</th><th>B</th><th>Δ</th>' * 3}</tr>
+    </thead><tbody>{''.join(rows)}</tbody></table></div></section>'''
+
+
+records = load_records(run)
+comparison = compare_runs(load_records(args.baseline), records) if args.baseline else ''
 
 
 def frame(kind):
@@ -119,6 +163,9 @@ output.write_text(f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <style>
 body{{font:16px/1.55 system-ui;color:#183045;max-width:1040px;margin:40px auto;padding:0 20px}}
 header{{background:#112e46;color:white;padding:24px;border-radius:10px}}
+section table{{font:12px/1.5 monospace;border-collapse:collapse;width:100%;white-space:nowrap}}
+section th,section td{{padding:5px;border-bottom:1px solid #dae2ea;text-align:right}}
+section th:first-child{{text-align:left}}section thead{{background:#e5eff4}}section tr:hover{{background:#eef7f7}}
 summary,a{{cursor:pointer;color:#006b77}}a{{display:block}}details,h2{{margin:32px 0}}
 article{{overflow:auto;border-top:1px solid #ccdbe4;padding:16px 0;break-inside:avoid}}
 h3{{font-size:17px}}footer{{position:fixed;bottom:10px;right:12px;background:white;padding:6px}}
@@ -127,6 +174,7 @@ h3{{font-size:17px}}footer{{position:fixed;bottom:10px;right:12px;background:whi
 <header id="top">TRADING SYSTEM · {escape(run.name)} · EXCHANGE + CLIENT {args.client}
 <h1>Trading system performance</h1>
 {len(rdtsc):,} function measurements · {len(ttt):,} stage timestamps · {settings['TSC_GHZ']} GHz TSC</header>
+{comparison}
 <p>Times use the simulation clock. Each series excludes nonpositive values and observations
 at or outside its 1st and 99th percentiles. The rolling mean uses a trailing window of 1% of
 retained samples, rounded down with a minimum of one.</p>
