@@ -1,24 +1,8 @@
 #include "market_maker.h"
 
-#include "trade_engine.h"
-
 namespace Trading {
-
-  /*
-    A pointer to a TradeEngine object, which will be used to bind the algoOnOrderBookUpdate, algoOnTradeUpdate, and algoOnOrderUpdate callbacks in the parent TradeEngine instance to the corresponding methods in the MarketMaker object. 
-    This is so that the MarketMaker trading strategy receives and processes the callbacks when TradeEngine receives them.
-    A pointer to a constant FeatureEngine object, which will be stored in the feature_engine_ data member and used to extract the feature values this algorithm needs, as described before.
-    A pointer to an OrderManager object, which will be used to manage the orders for this strategy, and the constructor will simply be saved in the order_manager_ data member.
-    A reference to a constant TradeEngineCfgHashMap, which will be saved in the ticker_cfg_ member and used to make trading decisions
-  */
-  MarketMaker::MarketMaker(Common::Logger *logger, TradeEngine *trade_engine, const FeatureEngine *feature_engine,
+  MarketMaker::MarketMaker(Common::Logger *logger, const FeatureEngine *feature_engine,
                            OrderManager *order_manager, const TradeEngineCfgHashMap &ticker_cfg)
       : feature_engine_(feature_engine), order_manager_(order_manager), logger_(logger),
-        ticker_cfg_(ticker_cfg) {
-    trade_engine->algoOnOrderBookUpdate_ = [this](auto ticker_id, auto price, auto side, auto book) {
-      onOrderBookUpdate(ticker_id, price, side, book);
-    };
-    trade_engine->algoOnTradeUpdate_ = [this](auto market_update, auto book) { onTradeUpdate(market_update, book); };
-    trade_engine->algoOnOrderUpdate_ = [this](auto client_response) { onOrderUpdate(client_response); };
-  }
+        ticker_cfg_(ticker_cfg) {}
 }

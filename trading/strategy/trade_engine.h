@@ -1,7 +1,5 @@
 #pragma once
 
-#include <functional>
-
 #include "common/thread_utils.h"
 #include "common/time_utils.h"
 #include "common/lf_queue.h"
@@ -19,6 +17,7 @@
 #include "order_manager.h"
 #include "risk_manager.h"
 
+#include "strategy.h"
 #include "market_maker.h"
 #include "liquidity_taker.h"
 
@@ -60,20 +59,6 @@ namespace Trading {
 
     /// Write a client request to the lock free queue for the order server to consume and send to the exchange.
     auto sendClientRequest(const Exchange::MEClientRequest *client_request) noexcept -> void;
-
-    /// Process changes to the order book - updates the position keeper, feature engine and informs the trading algorithm about the update.
-    auto onOrderBookUpdate(TickerId ticker_id, Price price, Side side, MarketOrderBook *book) noexcept -> void;
-
-    /// Process trade events - updates the  feature engine and informs the trading algorithm about the trade event.
-    auto onTradeUpdate(const Exchange::MEMarketUpdate *market_update, MarketOrderBook *book) noexcept -> void;
-
-    /// Process client responses - updates the position keeper and informs the trading algorithm about the response.
-    auto onOrderUpdate(const Exchange::MEClientResponse *client_response) noexcept -> void;
-
-    /// Function wrappers to dispatch order book updates, trade events and client responses to the trading algorithm.
-    std::function<void(TickerId ticker_id, Price price, Side side, MarketOrderBook *book)> algoOnOrderBookUpdate_;
-    std::function<void(const Exchange::MEMarketUpdate *market_update, MarketOrderBook *book)> algoOnTradeUpdate_;
-    std::function<void(const Exchange::MEClientResponse *client_response)> algoOnOrderUpdate_;
 
     // simply initializes the last_event_time_ variable with the current time
     auto initLastEventTime() {
@@ -137,7 +122,37 @@ namespace Trading {
     MarketMaker *mm_algo_ = nullptr;
     LiquidityTaker *taker_algo_ = nullptr;
 
-    /// Default methods to initialize the function wrappers.
+    template<typename Algo>
+    void runWith(Strategy<Algo> &algo) noexcept;
+
+    /// Process changes to the order book - updates the position keeper, feature engine and informs the trading algorithm about the update.
+    template<typename Algo>
+    auto onOrderBookUpdate(Strategy<Algo> &algo, TickerId ticker_id, Price price, Side side, MarketOrderBook *book) noexcept -> void;
+
+    /// Process trade events - updates the  feature engine and informs the trading algorithm about the trade event.
+    template<typename Algo>
+    auto onTradeUpdate(Strategy<Algo> &algo, const Exchange::MEMarketUpdate *market_update, MarketOrderBook *book) noexcept -> void;
+
+    /// Process client responses - updates the position keeper and informs the trading algorithm about the response.
+    template<typename Algo>
+    auto onOrderUpdate(Strategy<Algo> &algo, const Exchange::MEClientResponse *client_response) noexcept -> void;
+
+    // RANDOM sends requests from trading_main and uses the original logging handlers.
+    struct DefaultStrategy final : Strategy<DefaultStrategy> {
+      explicit DefaultStrategy(TradeEngine &engine) : engine_(engine) {}
+      TradeEngine &engine_;
+
+      void onOrderBookUpdate(TickerId ticker, Price price, Side side, MarketOrderBook *book) noexcept {
+        engine_.defaultAlgoOnOrderBookUpdate(ticker, price, side, book);
+      }
+      void onTradeUpdate(const Exchange::MEMarketUpdate *trade, MarketOrderBook *book) noexcept {
+        engine_.defaultAlgoOnTradeUpdate(trade, book);
+      }
+      void onOrderUpdate(const Exchange::MEClientResponse *response) noexcept {
+        engine_.defaultAlgoOnOrderUpdate(response);
+      }
+    };
+
     auto defaultAlgoOnOrderBookUpdate(TickerId ticker_id, Price price, Side side, MarketOrderBook *) noexcept -> void {
       logger_.log("%:% %() % ticker:% price:% side:%\n", __FILE__, __LINE__, __FUNCTION__,
                   Common::getCurrentTimeStr(&time_str_), ticker_id, Common::priceToString(price).c_str(),

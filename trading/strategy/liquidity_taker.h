@@ -5,13 +5,14 @@
 
 #include "order_manager.h"
 #include "feature_engine.h"
+#include "strategy.h"
 
 using namespace Common;
 
 namespace Trading {
-  class LiquidityTaker {
+  class LiquidityTaker final : public Strategy<LiquidityTaker> {
   public:
-    LiquidityTaker(Common::Logger *logger, TradeEngine *trade_engine, const FeatureEngine *feature_engine,
+    LiquidityTaker(Common::Logger *logger, const FeatureEngine *feature_engine,
                    OrderManager *order_manager,
                    const TradeEngineCfgHashMap &ticker_cfg);
 

@@ -1,6 +1,6 @@
 #include "market_order_book.h"
 
-#include "trade_engine.h"
+#include "common/perf_utils.h"
 
 namespace Trading {
   MarketOrderBook::MarketOrderBook(TickerId ticker_id, Logger *logger)
@@ -12,13 +12,12 @@ namespace Trading {
                  Common::getCurrentTimeStr(&time_str_), toString(false, true));
 
     // resets the internal data members
-    trade_engine_ = nullptr;
     bids_by_price_ = asks_by_price_ = nullptr;
     oid_to_order_.fill(nullptr);
   }
 
   
-  auto MarketOrderBook::onMarketUpdate(const Exchange::MEMarketUpdate *market_update) noexcept -> void {
+  auto MarketOrderBook::onMarketUpdate(const Exchange::MEMarketUpdate *market_update) noexcept -> Event {
     // both represent if BBO will need to be updated because of this market update
     const auto bid_updated = (bids_by_price_ && market_update->side_ == Side::BUY && market_update->price_ >= bids_by_price_->price_);
     const auto ask_updated = (asks_by_price_ && market_update->side_ == Side::SELL && market_update->price_ <= asks_by_price_->price_);
@@ -44,12 +43,8 @@ namespace Trading {
         END_MEASURE(Trading_MarketOrderBook_removeOrder, (*logger_));
       }
         break;
-      case Exchange::MarketUpdateType::TRADE: {
-        // trade messages do not update the order book in our market data protocol, so the subsequent code after this switch case does not need to be executed
-        trade_engine_->onTradeUpdate(market_update, this);
-        return;
-      }
-        break;
+      case Exchange::MarketUpdateType::TRADE:
+        return Event::Trade;
       // the book needs to be cleared because we dropped a packet and are recovering from the snapshot stream
       case Exchange::MarketUpdateType::CLEAR: {
         for (auto &order: oid_to_order_) {
@@ -89,8 +84,7 @@ namespace Trading {
     logger_->log("%:% %() % % %", __FILE__, __LINE__, __FUNCTION__,
                  Common::getCurrentTimeStr(&time_str_), market_update->toString(), bbo_.toString());
 
-    // it notifies the TradeEngine engine that the order book was updated
-    trade_engine_->onOrderBookUpdate(market_update->ticker_id_, market_update->price_, market_update->side_, this);
+    return Event::BookUpdate;
   }
 
   auto MarketOrderBook::toString(bool detailed, bool validity_check) const -> std::string {

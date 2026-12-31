@@ -5,13 +5,14 @@
 
 #include "order_manager.h"
 #include "feature_engine.h"
+#include "strategy.h"
 
 using namespace Common;
 
 namespace Trading {
-  class MarketMaker {
+  class MarketMaker final : public Strategy<MarketMaker> {
   public:
-    MarketMaker(Common::Logger *logger, TradeEngine *trade_engine, const FeatureEngine *feature_engine,
+    MarketMaker(Common::Logger *logger, const FeatureEngine *feature_engine,
                 OrderManager *order_manager,
                 const TradeEngineCfgHashMap &ticker_cfg);
 

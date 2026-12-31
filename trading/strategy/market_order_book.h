@@ -8,20 +8,15 @@
 #include "exchange/market_data/market_update.h"
 
 namespace Trading {
-  class TradeEngine;
-
   class MarketOrderBook final {
   public:
     MarketOrderBook(TickerId ticker_id, Logger *logger);
 
     ~MarketOrderBook();
 
-    auto onMarketUpdate(const Exchange::MEMarketUpdate *market_update) noexcept -> void;
-
-    // Additional utility method called setTradeEngine(), which is a better method to set the trade_engine_ variable with an instance of a TradeEngine object
-    auto setTradeEngine(TradeEngine *trade_engine) {
-      trade_engine_ = trade_engine;
-    }
+    // The caller dispatches trades immediately and book changes after the BBO refresh.
+    enum class Event { Trade, BookUpdate };
+    [[nodiscard]] auto onMarketUpdate(const Exchange::MEMarketUpdate *market_update) noexcept -> Event;
 
     auto updateBBO(bool update_bid, bool update_ask) noexcept {
       // check whether we need to update the bid side
@@ -75,8 +70,6 @@ namespace Trading {
 
   private:
     const TickerId ticker_id_;
-
-    TradeEngine *trade_engine_ = nullptr;
 
     // used to track MarketOrder objects by OrderId
     OrderHashMap oid_to_order_;
