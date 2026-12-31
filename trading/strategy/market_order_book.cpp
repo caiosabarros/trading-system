@@ -86,8 +86,10 @@ namespace Trading {
     updateBBO(bid_updated, ask_updated);
     END_MEASURE(Trading_MarketOrderBook_updateBBO, (*logger_));
 
+#ifndef NDEBUG
     logger_->log("%:% %() % % %", __FILE__, __LINE__, __FUNCTION__,
                  Common::getCurrentTimeStr(&time_str_), market_update->toString(), bbo_.toString());
+#endif
 
     // it notifies the TradeEngine engine that the order book was updated
     trade_engine_->onOrderBookUpdate(market_update->ticker_id_, market_update->price_, market_update->side_, this);

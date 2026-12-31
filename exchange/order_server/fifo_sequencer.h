@@ -41,15 +41,19 @@ namespace Exchange {
       if (!pending_size_) [[unlikely]]
         return;
 
+#ifndef NDEBUG
       logger_->log("%:% %() % Processing % requests.\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_), pending_size_);
+#endif
 
       std::sort(pending_client_requests_.begin(), pending_client_requests_.begin() + pending_size_);
 
       for (size_t i = 0; i < pending_size_; ++i) {
         const auto &client_request = pending_client_requests_.at(i);
 
+#ifndef NDEBUG
         logger_->log("%:% %() % Writing RX:% Req:% to FIFO.\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_),
                      client_request.recv_time_, client_request.request_.toString());
+#endif
 
         auto next_write = incoming_requests_->getNextToWriteTo();
         // push_back() is not thread-safe and it allocates memory dinamically

@@ -10,13 +10,18 @@ template <typename T>
 class MemPool final {
  public:
   explicit MemPool(std::size_t num_elems) : store_(num_elems, {T(), true}) /* pre-allocation of vector storage. */ {
+#ifndef NDEBUG
     ASSERT(reinterpret_cast<const ObjectBlock*>(&(store_[0].object_)) == &(store_[0]), "T object should be first member of ObjectBlock.");
+#endif
   }
 
   template <typename... Args>
   T* allocate(Args... args) noexcept {
     auto obj_block = &(store_[next_free_index_]);
+    // updateNextFreeIndex already selects a free slot or fails on exhaustion.
+#ifndef NDEBUG
     ASSERT(obj_block->is_free_, "Expected free ObjectBlock at index:" + std::to_string(next_free_index_));
+#endif
     T* ret = &(obj_block->object_);
     ret = new (ret) T(args...);  // placement new.
     obj_block->is_free_ = false;

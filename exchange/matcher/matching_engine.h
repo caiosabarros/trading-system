@@ -48,7 +48,10 @@ class MatchingEngine final {
   }
 
   auto sendClientResponse(const MEClientResponse* client_response) noexcept {
+    // The order server logs the response with its wire sequence number.
+#ifndef NDEBUG
     logger_.log("%:% %() % Sending %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_), client_response->toString());
+#endif
     auto next_write = outgoing_ogw_responses_->getNextToWriteTo();
     *next_write = std::move(*client_response);
     outgoing_ogw_responses_->updateWriteIndex();
@@ -56,7 +59,10 @@ class MatchingEngine final {
   }
 
   auto sendMarketUpdate(const MEMarketUpdate* market_update) noexcept {
+    // The market data publisher records the sequenced update.
+#ifndef NDEBUG
     logger_.log("%:% %() % Sending %\n", __FILE__, __LINE__, __FUNCTION__, Common::getCurrentTimeStr(&time_str_), market_update->toString());
+#endif
     auto next_write = outgoing_md_updates_->getNextToWriteTo();
     *next_write = *market_update;
     outgoing_md_updates_->updateWriteIndex();
