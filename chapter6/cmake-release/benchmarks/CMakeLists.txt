@@ -1,0 +1,2 @@
+add_executable(logger_benchmark logger_benchmark.cpp)
+target_link_libraries(logger_benchmark PRIVATE libcommon Threads::Threads)
