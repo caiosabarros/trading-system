@@ -20,7 +20,21 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_EXAMPLES=ON
 cmake --build build -j4
 ```
 
-The optional examples build alongside the simulator. Run the benchmarks with `./build/benchmarks/logger_benchmark` or `./build/benchmarks/release_benchmark`. The experimental hash benchmark is retained as source only because its unordered map order book header is missing.
+The optional examples build alongside the simulator. Run the benchmarks with `./build/benchmarks/logger_benchmark` or `./build/benchmarks/release_benchmark`.
+
+## Compare order book implementations
+
+From the repository root, build just the hash benchmark and run it in a fresh log directory.
+
+```bash
+cmake -S . -B cmake-build-release -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build cmake-build-release --target hash_benchmark -j4
+mkdir -p logs
+run_dir=$(mktemp -d "$PWD/logs/hash-XXXXXXXX")
+(cd "$run_dir" && ../../cmake-build-release/benchmarks/hash_benchmark)
+```
+
+The array and `std::unordered_map` books each receive the same 50,000 new orders and 50,000 cancellation requests. Five fresh batches keep order IDs within the array bounds. After each batch the benchmark compares client responses, market updates, and the final order books. It reports average TSC ticks per request, including matching and instrumentation. The two logs can use about 250 MiB per run.
 
 ## Run locally
 

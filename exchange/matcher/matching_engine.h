@@ -23,6 +23,8 @@ class MatchingEngine final {
 
   auto stop() -> void;
 
+  void waitForLogSpace(size_t count) { logger_.waitForSpace(count); }
+
   auto processClientRequest(const MEClientRequest* client_request) noexcept {
     auto order_book = ticker_order_book_[client_request->ticker_id_];
     switch (client_request->type_) {

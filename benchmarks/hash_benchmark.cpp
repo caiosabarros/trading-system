@@ -1,77 +1,86 @@
+#include <cstdlib>
+#include <memory>
+#include <vector>
+
 #include "matcher/matching_engine.h"
 #include "matcher/unordered_map_me_order_book.h"
 
-static constexpr size_t loop_count = 100000;
+namespace {
+constexpr size_t batches = 5;
+constexpr size_t orders_per_batch = 10000;
+constexpr size_t operations = batches * orders_per_batch * 2;
+static_assert(orders_per_batch < Common::ME_MAX_ORDER_IDS);
 
-template<typename T>
-size_t benchmarkHashMap(T *order_book, const std::vector<Exchange::MEClientRequest>& client_requests) {
-  size_t total_rdtsc = 0;
-
-  for (size_t i = 0; i < loop_count; ++i) {
-    const auto& client_request = client_requests[i];
-    switch (client_request.type_) {
-      case Exchange::ClientRequestType::NEW: {
-        const auto start = Common::rdtsc();
-        order_book->add(client_request.client_id_, client_request.order_id_, client_request.ticker_id_,
-                        client_request.side_, client_request.price_, client_request.qty_);
-        total_rdtsc += (Common::rdtsc() - start);
-      }
-        break;
-
-      case Exchange::ClientRequestType::CANCEL: {
-        const auto start = Common::rdtsc();
-        order_book->cancel(client_request.client_id_, client_request.order_id_, client_request.ticker_id_);
-        total_rdtsc += (Common::rdtsc() - start);
-      }
-        break;
-
-      default:
-        break;
-    }
+auto makeRequests() {
+  std::vector<Exchange::MEClientRequest> requests;
+  requests.reserve(orders_per_batch * 2);
+  const Price base = 100 + std::rand() % 100;
+  for (OrderId id = 1; id <= orders_per_batch; ++id) {
+    const Price price = base + std::rand() % 10 + 1;
+    const Qty qty = 2 + std::rand() % 100;
+    const Side side = std::rand() % 2 ? Side::BUY : Side::SELL;
+    requests.push_back({Exchange::ClientRequestType::NEW, 0, 0, id, side, price, qty});
+    auto cancel = requests[std::rand() % requests.size()];
+    cancel.type_ = Exchange::ClientRequestType::CANCEL;
+    requests.push_back(cancel);
   }
-
-  return (total_rdtsc / (loop_count * 2));
+  return requests;
 }
 
-int main(int, char **) {
-  srand(0);
+template<typename Book>
+uint64_t measure(Book& book, const std::vector<Exchange::MEClientRequest>& requests,
+                 Common::Logger& logger, Exchange::MatchingEngine& engine) {
+  uint64_t ticks = 0;
+  for (const auto& request : requests) {
+    // Keep asynchronous logging backpressure outside the timed interval.
+    logger.waitForSpace(Common::LOG_QUEUE_SIZE / 2);
+    engine.waitForLogSpace(Common::LOG_QUEUE_SIZE / 2);
+    const auto start = Common::rdtsc();
+    if (request.type_ == Exchange::ClientRequestType::NEW)
+      book.add(request.client_id_, request.order_id_, request.ticker_id_,
+               request.side_, request.price_, request.qty_);
+    else
+      book.cancel(request.client_id_, request.order_id_, request.ticker_id_);
+    ticks += Common::rdtsc() - start;
+  }
+  return ticks;
+}
 
+template<typename Queue>
+auto drain(Queue& queue) {
+  std::vector<std::string> messages;
+  messages.reserve(queue.size());
+  while (auto message = queue.getNextToRead()) {
+    messages.push_back(message->toString());
+    queue.updateReadIndex();
+  }
+  return messages;
+}
+}
+
+int main() {
+  std::srand(0);
   Common::Logger logger("hash_benchmark.log");
-  Exchange::ClientRequestLFQueue client_requests(ME_MAX_CLIENT_UPDATES);
-  Exchange::ClientResponseLFQueue client_responses(ME_MAX_CLIENT_UPDATES);
-  Exchange::MEMarketUpdateLFQueue market_updates(ME_MAX_MARKET_UPDATES);
-  auto matching_engine = new Exchange::MatchingEngine(&client_requests, &client_responses, &market_updates);
+  Exchange::ClientRequestLFQueue requests(ME_MAX_CLIENT_UPDATES);
+  Exchange::ClientResponseLFQueue responses(ME_MAX_CLIENT_UPDATES);
+  Exchange::MEMarketUpdateLFQueue updates(ME_MAX_MARKET_UPDATES);
+  Exchange::MatchingEngine engine(&requests, &responses, &updates);
 
-  Common::OrderId order_id = 1000;
-  std::vector<Exchange::MEClientRequest> client_requests_vec;
-  Price base_price = (rand() % 100) + 100;
-  while (client_requests_vec.size() < loop_count) {
-    const Price price = base_price + (rand() % 10) + 1;
-    const Qty qty = 1 + (rand() % 100) + 1;
-    const Side side = (rand() % 2 ? Common::Side::BUY : Common::Side::SELL);
+  uint64_t array_ticks = 0, map_ticks = 0;
+  for (size_t batch = 0; batch < batches; ++batch) {
+    const auto input = makeRequests();
+    auto array = std::make_unique<Exchange::MEOrderBook>(0, &logger, &engine);
+    array_ticks += measure(*array, input, logger, engine);
+    const auto expected_responses = drain(responses);
+    const auto expected_updates = drain(updates);
 
-    Exchange::MEClientRequest new_request{Exchange::ClientRequestType::NEW, 0, 0, order_id++, side, price, qty};
-    client_requests_vec.push_back(new_request);
-
-    const auto cxl_index = rand() % client_requests_vec.size();
-    auto cxl_request = client_requests_vec[cxl_index];
-    cxl_request.type_ = Exchange::ClientRequestType::CANCEL;
-
-    client_requests_vec.push_back(cxl_request);
+    Exchange::UnorderedMapMEOrderBook map(0, &logger, &engine);
+    map_ticks += measure(map, input, logger, engine);
+    ASSERT(expected_responses == drain(responses), "Client responses differ");
+    ASSERT(expected_updates == drain(updates), "Market updates differ");
+    ASSERT(array->toString(true, true) == map.toString(true, true), "Final order books differ");
   }
-
-  {
-    auto me_order_book = new Exchange::MEOrderBook(0, &logger, matching_engine);
-    const auto cycles = benchmarkHashMap(me_order_book, client_requests_vec);
-    std::cout << "ARRAY HASHMAP " << cycles << " CLOCK CYCLES PER OPERATION." << std::endl;
-  }
-
-  {
-    auto me_order_book = new Exchange::UnorderedMapMEOrderBook(0, &logger, matching_engine);
-    const auto cycles = benchmarkHashMap(me_order_book, client_requests_vec);
-    std::cout << "UNORDERED-MAP HASHMAP " << cycles << " CLOCK CYCLES PER OPERATION." << std::endl;
-  }
-
-  exit(EXIT_SUCCESS);
+  std::cout << operations << " requests per book, matching responses, updates and final state.\n"
+            << "Array: " << array_ticks / operations << " TSC ticks per request\n"
+            << "Unordered map: " << map_ticks / operations << " TSC ticks per request\n";
 }
-

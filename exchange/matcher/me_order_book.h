@@ -43,7 +43,7 @@ class MEOrderBook final {
 
   // track the OrderHashMap objects by their ClientId key. As a reminder, OrderHashMap tracks the MEOrder objects by their OrderId keys.
   // client id -> order id -> me order
-  ClientOrderHashMap cid_oid_to_order_;
+  ClientOrderHashMap cid_oid_to_order_{};
 
   // storage - no system calls to find a spot in memory - O(1) storage speed
   MemPool<MEOrdersAtPrice> orders_at_price_pool_;
@@ -52,7 +52,7 @@ class MEOrderBook final {
   // head of the doubly linked list of asks
   MEOrdersAtPrice* asks_by_price_ = nullptr;
   // track the MEOrdersAtPrice objects for the price levels, using the price of the level as a key into the map - speed of indexing O(1)
-  OrdersAtPriceHashMap price_orders_at_price_;
+  OrdersAtPriceHashMap price_orders_at_price_{};
   // mem_pool: MEOrder objects are created from and returned to without incurring dynamic memory allocations
   MemPool<MEOrder> order_pool_;
 
